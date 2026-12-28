@@ -1,0 +1,2 @@
+# Only needed for raster image preprocessing.
+Pillow>=10.0

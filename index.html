@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta charset="utf-8" />
+    <title>轻键 · 练习室</title>
+    <link rel="stylesheet" href="src/styles.css" />
+  </head>
+  <body>
+    <nav>
+      <svg width="34" height="34" viewBox="0 0 34 34">
+        <rect width="34" height="34" rx="10" fill="#c3aeff" />
+        <path
+          d="M9 10v14m8-18v16m8-11v13"
+          stroke="#241936"
+          stroke-width="4"
+          stroke-linecap="round"
+        /></svg
+      ><b>轻键</b><small>／　练习室</small><button class="push" id="free">自由弹</button
+      ><button id="help">按键说明</button><button id="imp">↑　导入曲谱</button>
+    </nav>
+    <main>
+      <header>
+        <svg width="60" height="60" viewBox="0 0 60 60" style="border-radius: 13px">
+          <defs>
+            <linearGradient id="g" x2="0" y2="1">
+              <stop stop-color="#7564b5" />
+              <stop offset="1" stop-color="#ffbd94" />
+            </linearGradient>
+          </defs>
+          <path fill="url(#g)" d="M0 0h60v60H0z" />
+          <circle cx="37" cy="24" r="11" fill="#ffdcac" />
+          <path fill="#6a548e" d="M0 27Q15 24 35 38L60 28V60H0" />
+          <path fill="#302549" d="M0 47Q18 46 31 39T60 35V60H0" />
+        </svg>
+        <div>
+          <h2 id="song">正在加载曲库</h2>
+          <span class="sub" id="desc"></span>
+        </div>
+        <button id="catalog">曲库 ▾</button>
+        <div class="seg push">
+          <button id="learn" class="on">等我弹</button><button id="beat">跟节奏</button
+          ><button id="auto">自动示范</button>
+        </div>
+      </header>
+      <section>
+        <div class="track">
+          <div id="notes"></div>
+          <div id="hint"></div>
+        </div>
+        <div class="line"></div>
+        <div class="keys" id="keys"></div>
+      </section>
+      <div id="board"></div>
+      <aside>
+        <button id="fullSheet">看全谱</button>
+        <div id="score"></div>
+        <small id="count"></small>
+      </aside>
+      <div id="mixer">
+        <label>我弹　<select id="part"></select></label
+        ><label
+          >音量 <input id="leadVol" type="range" value="100" /><output id="leadNum"></output></label
+        ><small>等我弹 · 左右手分别记进度，可同时或先后按</small>
+      </div>
+      <footer>
+        <button id="reset" title="重新开始">↺　重来</button
+        ><button class="primary" id="play">暂停</button
+        ><input id="bar" type="range" min="0" value="0" /><button id="speed">0.75×</button
+        ><button id="loop">循环　关</button><button id="sound">声音　开</button>
+      </footer>
+    </main>
+    <dialog id="modal">
+      <div id="bodyText"></div>
+      <button id="closeBtn">返回练习</button>
+    </dialog>
+    <script src="src/score.js"></script>
+    <script src="src/exercises.js"></script>
+    <script src="src/audio.js"></script>
+    <script src="src/library.js"></script>
+    <script src="src/app.js"></script>
+  </body>
+</html>
