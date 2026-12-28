@@ -74,7 +74,7 @@ function makeBoard() {
     let area = document.createElement("div");
     area.className = "hand h" + h;
     let title = document.createElement("strong");
-    title.textContent = h ? "右手" : "左手";
+    title.textContent = h ? localize("Right hand", "右手") : localize("Left hand", "左手");
     let prompt = document.createElement("span");
     prompt.id = "next" + h;
     title.append(prompt);
@@ -131,8 +131,8 @@ function manualPress(k) {
   if (!finger && k.startsWith("⇧")) finger = options.find((n) => n.key === k.slice(1));
   if (!finger) {
     hint.textContent = options.length
-      ? (side ? "右手" : "左手") + "下一组按 " + options.map((n) => n.key).join("+")
-      : "这只手已完成";
+      ? (side ? localize("Right hand", "右手") : localize("Left hand", "左手")) + localize(" · Next: ", "下一组按 ") + options.map((n) => n.key).join("+")
+      : localize("This hand is done", "这只手已完成");
     return;
   }
   ring(finger);
@@ -164,6 +164,9 @@ function marks() {
     for (let n of mode ? events[i].notes : remaining(i)) {
       if (n.key && !struck.has(n.key)) caps.get(n.key.at(-1))?.classList.add("lit");
     }
+}
+function description(unsupported) {
+  return unsupported ? localize("Outside the 61-key range · Try one hand or Demo", "音域超出 61 键 · 可选单手练习或自动示范") : current.source;
 }
 function build() {
   assignKeys();
@@ -211,30 +214,27 @@ function build() {
     keys.append(b);
   }
   song.textContent = current.title;
-  desc.textContent = current.source;
-  if (unsupported) {
-    running = false;
-    desc.textContent = "音域超出 61 键 · 可选单手练习或自动示范";
-  }
+  desc.textContent = description(unsupported);
+  if (unsupported) running = false;
   play.disabled = reset.disabled = learn.disabled = beat.disabled = unsupported;
   bar.max = events.length;
 }
 function draw() {
   let e = events[i];
   hint.textContent = !e
-    ? "✓ 练习结束"
+    ? localize("✓ Practice complete", "✓ 练习结束")
     : !running
       ? play.disabled
-        ? "请选择声部或自动示范"
-        : "空格继续"
+        ? localize("Choose a part or Demo", "请选择声部或自动示范")
+        : localize("Press Space to resume", "空格继续")
       : !mode
-        ? "当前按 " +
+        ? localize("Press ", "当前按 ") +
           remaining(i)
             .map((n) => n.key)
             .join("+")
         : mode === 1
-          ? "跟着橙线弹"
-          : "自动示范中";
+          ? localize("Play at the orange line", "跟着橙线弹")
+          : localize("Demo playing", "自动示范中");
   marks();
   if (!freestyle)
     buttons.forEach((b, p) => {
@@ -242,7 +242,7 @@ function draw() {
       b.textContent = n?.key || map.get(p) || "";
       if (!mode) b.classList.toggle("active", !!n && !struck.has(n.key));
     });
-  play.textContent = !e ? "再来一次" : running ? "暂停" : "继续";
+  play.textContent = !e ? localize("Play again", "再来一次") : running ? localize("Pause", "暂停") : localize("Resume", "继续");
   bar.value = i;
   count.textContent = i + " / " + events.length;
   modes.forEach((b, j) => b.classList.toggle("on", mode === j));
@@ -300,22 +300,25 @@ function loadSong(s) {
   current = s;
   mode = 0;
   running = true;
+  fillParts(s);
+  build();
+  seek(0);
+}
+function fillParts(s, selected = "both") {
   let ids = [...new Set(s.events.flatMap((e) => e.notes.map((n) => n.tr)))]
     .filter(Number.isInteger)
     .sort((a, b) => a - b);
-  part.replaceChildren(new Option("双手全弹", "both"));
+  part.replaceChildren(new Option(localize("Both hands", "双手全弹"), "both"));
   if (ids.length > 1)
     for (let id of ids)
       part.add(
         new Option(
-          s.hands ? (id === 1 ? "只练右手" : "只练左手") : "只练音轨 " + (ids.indexOf(id) + 1),
+          s.hands ? (id === 1 ? localize("Right hand only", "只练右手") : localize("Left hand only", "只练左手")) : localize("Track ", "只练音轨 ") + (ids.indexOf(id) + 1),
           String(id),
         ),
       );
-  part.value = "both";
+  part.value = selected;
   part.disabled = ids.length < 2;
-  build();
-  seek(0);
 }
 part.onchange = () => {
   mode = 0;
@@ -343,7 +346,7 @@ function press(k) {
       cap.classList.add("lit");
       clearTimeout(cap.timeout);
       cap.timeout = setTimeout(() => cap.classList.remove("lit"), 320);
-      hint.textContent = "自由弹　·　" + k;
+      hint.textContent = localize("Free Play · ", "自由弹　·　") + k;
     }
     return;
   }
@@ -352,12 +355,12 @@ function press(k) {
   let e = events[i];
   let finger = e.notes.find((n) => n.key === k);
   if (!finger) {
-    hint.textContent = "再试一次　·　找 " + label(e);
+    hint.textContent = localize("Try again · Find ", "再试一次　·　找 ") + label(e);
     return;
   }
   if (struck.has(k)) return;
   if (mode === 1 && e.t - clock > 160) {
-    hint.textContent = "稍等，靠近橙线再按";
+    hint.textContent = localize("Wait until the notes reach the orange line", "稍等，靠近橙线再按");
     return;
   }
 
@@ -365,10 +368,10 @@ function press(k) {
   struck.add(k);
   marks();
   if (struck.size < e.notes.length) {
-    hint.textContent = "还需按 " + e.notes.find((n) => !struck.has(n.key)).key;
+    hint.textContent = localize("Also press ", "还需按 ") + e.notes.find((n) => !struck.has(n.key)).key;
     return;
   }
-  hint.textContent = "✓ 按对了";
+  hint.textContent = localize("✓ Correct", "✓ 按对了");
 }
 function tick(n) {
   if (mode && running && !freestyle && events[i]) {
@@ -412,12 +415,12 @@ speed.onclick = () => {
 };
 loop.onclick = () => {
   repeat = !repeat;
-  loop.textContent = "循环　" + (repeat ? "开" : "关");
+  loop.textContent = localize("Loop ", "循环　") + (repeat ? localize("on", "开") : localize("off", "关"));
 };
 sound.onclick = () => {
   mute = !mute;
   if (mute) stop();
-  sound.textContent = "声音　" + (mute ? "关" : "开");
+  sound.textContent = localize("Sound ", "声音　") + (mute ? localize("off", "关") : localize("on", "开"));
   draw();
 };
 const punctuation = { Semicolon: ";", Comma: ",", Period: ".", Slash: "/" };
@@ -459,18 +462,31 @@ fullSheet.onclick = sheetView;
 modal.onclose = () => modal.classList.remove("sheet");
 help.onclick = () =>
   show(
-    "<h2>手放在打字的位置</h2><p>左手小指到食指放 A S D F，右手食指到小指放 J K L ;。用 F 和 J 的凸点定位。绿色是左手，紫色是右手。下方键盘图会点亮下一键。</p><p>默认双手全弹，前奏和和弦都由你弹。带 + 的键一起按。只练一只手时另一只手静音。「等我弹」分别记录两只手的下一组键，两边可以同时按，也可以先后按。提前弹对的音会消失，进度停在最早还没弹完的那组。空格暂停，点字母跳转。⇧ 表示 Shift。</p><p>练习按声部分区，只显示当前曲目用到的键名。外部多轨 MIDI 按平均音高把最低轨分给左手，其余分给右手，单轨按中央 C 分区。自由弹保留全部 61 音。练习时按曲目和声部分配键位，文字谱可选用原来的输入格式。</p>",
+    localize(
+      `<h2>Start on the home row</h2>
+<p>Rest your left fingers on A S D F and your right fingers on J K L ;. Feel for the bumps on F and J with your index fingers. Green marks the left hand and purple marks the right. The keyboard below lights up your next keys.</p>
+<p>Play both hands by default, including the intro and chords. Press keys joined by + together. Selecting one hand mutes the other. In Wait for Me, you can play the hands together or one at a time. Correct notes disappear immediately. Your position stays at the first unfinished group.</p>
+<p>Press Space to pause or resume. Click a key label in the score to jump there. ⇧ means Shift.</p>
+<p>Practice uses a different layout for each piece and part. For MIDI without hand labels, the track with the lowest average pitch goes to the left hand. Single tracks split at middle C. Free Play uses a fixed 61-key layout. You can import text with the older layout.</p>`,
+      "<h2>手放在打字的位置</h2><p>左手小指到食指放 A S D F，右手食指到小指放 J K L ;。用 F 和 J 的凸点定位。绿色是左手，紫色是右手。下方键盘图会点亮下一键。</p><p>默认双手全弹，前奏和和弦都由你弹。带 + 的键一起按。只练一只手时另一只手静音。「等我弹」分别记录两只手的下一组键，两边可以同时按，也可以先后按。提前弹对的音会消失，进度停在最早还没弹完的那组。空格暂停，点字母跳转。⇧ 表示 Shift。</p><p>练习按声部分区，只显示当前曲目用到的键名。外部多轨 MIDI 按平均音高把最低轨分给左手，其余分给右手，单轨按中央 C 分区。自由弹保留全部 61 音。练习时按曲目和声部分配键位，文字谱可选用原来的输入格式。</p>",
+    ),
   );
 imp.onclick = () => {
   show(
-    `<h2>导入自己的曲谱</h2><p>在项目目录运行 <code>python3 scripts/score_import.py --confirm 1.jpeg 2.jpeg</code>，将示例文件名替换为你的谱图路径。识别成功后自动加入曲库。<br>选择本机 .mid 或 .midi 文件，自动生成键盘谱。导入的 MIDI 会尝试保存在当前浏览器。识别脚本生成的曲谱会自动加入曲库。</p><input type=file id=fileInput accept=".mid,.midi"><p>也可以粘贴键盘谱，每个音一拍。分区谱支持数字、字母、英文分号、逗号、句号和斜杠。<br><label><input id="legacy" type="checkbox">按旧版键位转入</label></p><textarea id=paste rows=2 placeholder="S D F D | J K L ;"></textarea><p id=err></p><button id=convert class=primary>生成键盘谱</button> `,
+    localize(
+      `<h2>Import a score</h2>
+<p>Choose a local .mid or .midi file to create a keyboard score. The browser saves it on this device when storage is available.</p><input type=file id=fileInput accept=".mid,.midi">
+<p>For printed music, run <code>python3 scripts/score_import.py --confirm 1.jpeg 2.jpeg</code> from the project folder with your own image paths. Recognized scores appear in the library automatically.</p>
+<p>Or paste one key per beat. Use letters, digits, semicolons, commas, periods and slashes.<br><label><input id="legacy" type="checkbox"> Use the legacy layout</label></p><textarea id=paste rows=2 placeholder="S D F D | J K L ;"></textarea><p id=err></p><button id=convert class=primary>Create keyboard score</button>`,
+      `<h2>导入自己的曲谱</h2><p>在项目目录运行 <code>python3 scripts/score_import.py --confirm 1.jpeg 2.jpeg</code>，将示例文件名替换为你的谱图路径。识别成功后自动加入曲库。<br>选择本机 .mid 或 .midi 文件，自动生成键盘谱。导入的 MIDI 会尝试保存在当前浏览器。识别脚本生成的曲谱会自动加入曲库。</p><input type=file id=fileInput accept=".mid,.midi"><p>也可以粘贴键盘谱，每个音一拍。分区谱支持数字、字母、英文分号、逗号、句号和斜杠。<br><label><input id="legacy" type="checkbox">按旧版键位转入</label></p><textarea id=paste rows=2 placeholder="S D F D | J K L ;"></textarea><p id=err></p><button id=convert class=primary>生成键盘谱</button> `,
+    ),
   );
   function add(s) {
     if (!s.id) s.id = "text-" + Date.now();
     s.session = true;
     const found = library.find((x) => x.id === s.id);
     if (!found) library.unshift(s);
-    catalog.textContent = "曲库 · " + library.length + " ▾";
+    catalog.textContent = localize("Library · ", "曲库 · ") + library.length + " ▾";
     choose(found || s);
   }
   fileInput.onchange = async () => {
@@ -478,14 +494,14 @@ imp.onclick = () => {
       f = input.files[0];
     if (!f) return;
     try {
-      if (f.size > 8e6) throw Error("请选择 8 MB 以内的文件");
+      if (f.size > 8e6) throw Error(localize("Choose a file up to 8 MB", "请选择 8 MB 以内的文件"));
       const bytes = new Uint8Array(await f.arrayBuffer());
       const id = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (b) =>
         b.toString(16).padStart(2, "0"),
       ).join("");
       if (!modal.open || !input.isConnected) return;
       let s = fromMidi(f.name, bytes, id);
-      if (!library.some((x) => x.id === id) && !remember(s, bytes)) s.source += " · 仅本次有效";
+      if (!library.some((x) => x.id === id) && !remember(s, bytes)) s.temporary = true;
       add(s);
     } catch (e) {
       if (input.isConnected) document.getElementById("err").textContent = e.message;
@@ -501,25 +517,30 @@ imp.onclick = () => {
       tokens.join("") !== s ||
       tokens.some((k) => !lookup.has(k))
     ) {
-      err.textContent = "请按琴键标注输入，例如 1 ⇧1 Q F，最多 5000 个音。";
+      err.textContent = localize("Enter up to 5,000 notes using the key labels, for example 1 ⇧1 Q F.", "请按琴键标注输入，例如 1 ⇧1 Q F，最多 5000 个音。");
       return;
     }
     add({
-      title: "我的键盘谱",
+      get title() { return localize("My keyboard score", "我的键盘谱"); },
       literal: !legacy.checked,
-      source: "键盘谱 · " + tokens.length + " 拍",
+      get source() { return localize("Keyboard score · " + tokens.length + (tokens.length === 1 ? " beat" : " beats"), "键盘谱 · " + tokens.length + " 拍"); },
       events: group(
         tokens.map((k, j) => ({ p: lookup.get(k), key: k, t: j * 500, d: 430, v: 0.9 })),
       ),
     });
   };
 };
+function freeLabels() {
+  hint.textContent = localize("Left hand on ASDF · Right hand on JKL; · ⇧ means Shift", "左手放 ASDF，右手放 JKL;　·　⇧ 表示 Shift");
+  song.textContent = localize("Free Play", "自由弹奏");
+    desc.textContent = localize("61 keys · Press several keys together to play a chord", "61 键 · 可同时按下多个键弹和弦");
+}
 free.onclick = () => {
   stop();
   freestyle = !freestyle;
   for (let el of document.querySelectorAll(".seg,aside,footer,#catalog,#mixer"))
     el.style.display = freestyle ? "none" : "";
-  free.textContent = freestyle ? "返回曲谱" : "自由弹";
+  free.textContent = freestyle ? localize("Back to score", "返回曲谱") : localize("Free Play", "自由弹");
   if (freestyle) {
     marks();
     buttons.forEach((b, p) => {
@@ -528,9 +549,7 @@ free.onclick = () => {
     });
     running = false;
     notes.innerHTML = "";
-    hint.textContent = "左手放 ASDF，右手放 JKL;　·　⇧ 表示 Shift";
-    song.textContent = "自由弹奏";
-    desc.textContent = "61 键 · 可同时按下多个键弹和弦";
+    freeLabels();
   } else {
     mode = 0;
     running = true;
@@ -538,13 +557,40 @@ free.onclick = () => {
     seek(i === events.length ? 0 : i);
   }
 };
+function switchLanguage() {
+  chinese = !chinese;
+  try {
+    localStorage.setItem("key-piano-language", localize("en", "zh-CN"));
+  } catch {}
+  translatePage();
+  catalog.title = "";
+  catalog.textContent = localize("Library · ", "曲库 · ") + library.length + " ▾";
+  loop.textContent = localize("Loop ", "循环　") + (repeat ? localize("on", "开") : localize("off", "关"));
+  sound.textContent = localize("Sound ", "声音　") + (mute ? localize("off", "关") : localize("on", "开"));
+  if (!current) {
+    song.textContent = localize("No scores yet", "暂无曲谱");
+    desc.textContent = localize("Import a MIDI file", "请导入 MIDI");
+    return;
+  }
+  makeBoard();
+  fillParts(current, part.value);
+  if (freestyle) {
+    free.textContent = localize("Back to score", "返回曲谱");
+    freeLabels();
+    marks();
+  } else {
+    song.textContent = current.title;
+    desc.textContent = description(events.some((e) => e.notes.some((n) => !n.key)));
+    draw();
+  }
+}
 async function startPiano() {
-  if (location.protocol === "file:") {
-    try {
-      await scriptFile("index");
-    } catch {
-      /* A new checkout has no private library yet. */
-    }
+  translatePage();
+  // Use the same relative catalog path on disk and on project sites such as /piano/.
+  try {
+    await scriptFile("index");
+  } catch {
+    // A standalone copy can run with just the bundled exercises.
   }
   window.pianoIndex ??= { version: "", songs: [] };
   makeBoard();
@@ -559,9 +605,12 @@ async function startPiano() {
   else {
     running = false;
     events = [];
-    song.textContent = "暂无曲谱";
-    desc.textContent = "请导入 MIDI";
+    song.textContent = localize("No scores yet", "暂无曲谱");
+    desc.textContent = localize("Import a MIDI file", "请导入 MIDI");
   }
+  const toggle = document.getElementById("language");
+  toggle.onclick = switchLanguage;
+  toggle.disabled = false;
   window.addEventListener("hashchange", async () => {
     await refresh();
     choose(byHash());

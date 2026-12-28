@@ -9,7 +9,7 @@
     }
     for (let [at, ...chord] of bass)
       for (let p of chord) notes.push({ p, t: at * step, d: step * 1.9, v: 0.48, back: true });
-    return { title, source, events: group(notes) };
+    return { get title() { return title(); }, get source() { return source(); }, events: group(notes) };
   }
   let bach = [],
     base = [];
@@ -26,8 +26,8 @@
     }
   const library = [
     piece(
-      "欢乐颂",
-      "贝多芬 · 第九交响曲终乐章主题 · Schott 1826 · C 调简编",
+      () => localize("Ode to Joy", "欢乐颂"),
+      () => localize("Beethoven · Symphony No. 9, finale · Schott 1826 · Simplified in C", "贝多芬 · 第九交响曲终乐章主题 · Schott 1826 · C 调简编"),
       480,
       [
         64,
@@ -81,8 +81,8 @@
       ],
     ),
     piece(
-      "致爱丽丝",
-      "贝多芬 · WoO 59 · Nohl 1867 · 开头简编",
+      () => localize("Für Elise", "致爱丽丝"),
+      () => localize("Beethoven · WoO 59 · Nohl 1867 · Simplified opening", "贝多芬 · WoO 59 · Nohl 1867 · 开头简编"),
       245,
       [
         76,
@@ -131,11 +131,11 @@
       ],
     ),
     {
-      title: "C 大调前奏曲",
-      source: "巴赫 · BWV 846 · Kroll 1866 · 前四小节",
+      get title() { return localize("Prelude in C Major", "C 大调前奏曲"); },
+      get source() { return localize("Bach · BWV 846 · Kroll 1866 · First four bars", "巴赫 · BWV 846 · Kroll 1866 · 前四小节"); },
       events: group(bach),
     },
   ];
 
-  window.pianoExercises = library.map((s, i) => ({ ...s, id: "base-" + i }));
+  window.pianoExercises = library.map((s, i) => Object.assign(s, { id: "base-" + i }));
 })();

@@ -9,7 +9,7 @@ function group(notes) {
     if (!e || n.t - e.t > 12) events.push((e = { t: n.t, notes: [] }));
     e.notes.push(n);
   }
-  if (!events.length) throw Error("没有可播放的音符");
+  if (!events.length) throw Error(localize("No playable notes found", "没有可播放的音符"));
   return events;
 }
 function parseMidi(data, knownBars) {
@@ -20,7 +20,7 @@ function parseMidi(data, knownBars) {
     meters = [[0, 4, 4]],
     barTicks = [];
   function read(n = 1) {
-    if (pos + n > limit) throw Error("文件不完整");
+    if (pos + n > limit) throw Error(localize("Incomplete MIDI file", "文件不完整"));
     let x = 0;
     while (n--) x = x * 256 + data[pos++];
     return x;
@@ -32,19 +32,19 @@ function parseMidi(data, knownBars) {
       x = x * 128 + (v & 127);
       if (v < 128) return x;
     }
-    throw Error("时间值无效");
+    throw Error(localize("Invalid timing value", "时间值无效"));
   }
   if (read(4) !== 0x4d546864 || read(4) !== 6 || read(2) > 1)
-    throw Error("请选择标准 MIDI 0 或 1 文件");
+    throw Error(localize("Choose a standard MIDI format 0 or 1 file", "请选择标准 MIDI 0 或 1 文件"));
   let tracks = read(2),
     div = read(2);
-  if (!div || div >= 32768) throw Error("暂不支持这种时间格式");
+  if (!div || div >= 32768) throw Error(localize("Unsupported timing format", "暂不支持这种时间格式"));
   for (let tr = 0; tr < tracks; tr++) {
     limit = data.length;
-    if (read(4) !== 0x4d54726b) throw Error("音轨无效");
+    if (read(4) !== 0x4d54726b) throw Error(localize("Invalid track", "音轨无效"));
     let size = read(4);
     limit = pos + size;
-    if (limit > data.length) throw Error("音轨不完整");
+    if (limit > data.length) throw Error(localize("Incomplete track", "音轨不完整"));
     let t = 0,
       status,
       live = new Map();
@@ -70,7 +70,7 @@ function parseMidi(data, knownBars) {
         pos += len;
         status = 0;
       } else {
-        if (!status || status >= 240) throw Error("音轨事件无效");
+        if (!status || status >= 240) throw Error(localize("Invalid track event", "音轨事件无效"));
         let op = status >> 4,
           ch = status & 15,
           p = read(),
@@ -80,14 +80,14 @@ function parseMidi(data, knownBars) {
         if (op === 9 && v) {
           let n = { p, t, v: v / 127, tr };
           notes.push(n);
-          if (notes.length > 80000) throw Error("曲谱过长");
+          if (notes.length > 80000) throw Error(localize("Too many notes", "曲谱过长"));
           live.set(key, n);
         } else if ((op === 8 || op === 9) && live.has(key)) {
           live.get(key).end = t;
           live.delete(key);
         }
       }
-      if (pos > limit) throw Error("事件不完整");
+      if (pos > limit) throw Error(localize("Incomplete event", "事件不完整"));
     }
   }
   tempo.sort((a, b) => a[0] - b[0]);

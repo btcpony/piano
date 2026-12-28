@@ -11,8 +11,13 @@ function fromMidi(title, bytes, id, bars) {
     title,
     events,
     hands,
-    source:
-      (hands ? "左右手分轨" : "MIDI") + " · " + barCount + " 小节 · " + events.length + " 组按键",
+    get source() {
+      const kind = hands ? localize("Separate hands", "左右手分轨") : "MIDI";
+      const bars = localize(barCount === 1 ? "bar" : "bars", "小节");
+      const groups = localize(events.length === 1 ? "key group" : "key groups", "组按键");
+      return `${kind} · ${barCount} ${bars} · ${events.length} ${groups}` +
+        (this.temporary ? localize(" · This session only", " · 仅本次有效") : "");
+    },
   };
 }
 function decoded(entry) {
@@ -57,8 +62,8 @@ function syncLibrary() {
   for (const s of library) if (s.session && !list.some((x) => x.id === s.id)) list.push(s);
   library.splice(0, library.length, ...list, ...builtins);
   revision = window.pianoIndex.version;
-  catalog.textContent = "曲库 · " + library.length + " ▾";
-  if (bad) catalog.title = bad + " 份 MIDI 未能读取";
+  catalog.textContent = localize("Library · ", "曲库 · ") + library.length + " ▾";
+  if (bad) catalog.title = localize("Unreadable MIDI files: " + bad, bad + " 份 MIDI 未能读取");
 }
 function choose(s) {
   if (!s) return;
@@ -73,7 +78,7 @@ function byHash() {
   return library.find((x) => x.id === new URLSearchParams(location.hash.slice(1)).get("song"));
 }
 function renderCatalog() {
-  bodyText.innerHTML = "<h2>我的曲库</h2><p>识别后自动加入，点击曲目开始练习。</p>";
+  bodyText.innerHTML = localize("<h2>My library</h2><p>Recognized scores appear here automatically. Choose a piece to start practicing.</p>", "<h2>我的曲库</h2><p>识别后自动加入，点击曲目开始练习。</p>");
   for (let s of library) {
     let b = document.createElement("button");
     b.className = "pick";
@@ -114,19 +119,22 @@ async function refresh() {
       if (fresh && new URLSearchParams(location.hash.slice(1)).get("song") === fresh.id)
         choose(fresh);
       if (fresh) {
-        catalog.textContent = "新曲已加入 · " + library.length + " ▾";
+        catalog.textContent = localize("New piece added · ", "新曲已加入 · ") + library.length + " ▾";
         catalog.title = fresh.title;
       }
     }
   } catch {
-    catalog.title = "未能刷新曲库，请检查曲库文件夹";
+    catalog.title = localize("Could not refresh the library. Check the library folder.", "未能刷新曲库，请检查曲库文件夹");
   } finally {
     refreshing = false;
   }
 }
 function sheetView() {
   show(
-    '<h2></h2><p>上排右手，下排左手。同列同时弹，点击任意一列从这里开始。</p><div id="bars"></div>',
+    localize(
+      `<h2></h2><p>Right hand on top, left hand below. Play each column together. Click a column to start there.</p><div id="bars"></div>`,
+      '<h2></h2><p>上排右手，下排左手。同列同时弹，点击任意一列从这里开始。</p><div id="bars"></div>',
+    ),
   );
   modal.classList.add("sheet");
   bodyText.querySelector("h2").textContent = current.title;
@@ -136,7 +144,7 @@ function sheetView() {
     let num = e.notes[0].bar || 1 + Math.floor(j / 16);
     if (num !== last) {
       let h = document.createElement("h3");
-      h.textContent = "第 " + num + (e.notes[0].bar ? " 小节" : " 组");
+      h.textContent = localize((e.notes[0].bar ? "Bar " : "Group ") + num, "第 " + num + (e.notes[0].bar ? " 小节" : " 组"));
       box = document.createElement("div");
       box.className = "measure";
       root.append(h, box);

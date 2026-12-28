@@ -1,5 +1,7 @@
 # Score import
 
+**English** · [简体中文](import.zh-CN.md) · [Home](../README.md)
+
 ## Optional dependencies
 
 The browser player works on its own. Use Python 3.11+ for the import script. MusicXML and MIDI indexing use only the Python standard library.
@@ -38,7 +40,7 @@ The default treats multiple files as one score in numeric filename order. Use `-
 | `tools/` | Optional local Audiveris installation |
 | `archive/` | Previous exports kept during migration |
 
-Keep these folders private. Treat the generated JavaScript catalog as executable code. Copy only trusted MIDI files into the library and rebuild it with `--reindex`. Use `--migrate` to collect MIDI files from existing runs in `results/`.
+Keep scans, working files and private music out of published folders. The generated `library/index.js` contains complete MIDI data. To update GitHub Pages, publish the rebuilt catalog at that path and reload after deployment. Treat the generated JavaScript catalog as executable code. Copy only trusted MIDI files into the library and rebuild it with `--reindex`. Use `--migrate` to collect MIDI files from existing runs in `results/`.
 
 Place an empty `.no-library` file beside an archived `score.mid` to exclude it from future migrations.
 

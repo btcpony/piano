@@ -4,7 +4,7 @@ const vm = require("node:vm");
 const { test } = require("node:test");
 
 const context = vm.createContext({ window: {} });
-for (const name of ["score", "exercises"]) {
+for (const name of ["i18n", "score", "exercises"]) {
   vm.runInContext(fs.readFileSync(__dirname + "/../src/" + name + ".js", "utf8"), context);
 }
 test("61 piano keys and separate hand zones", () => {
@@ -23,4 +23,17 @@ test("parse a chord with running status and reject incomplete data", () => {
   assert.equal(events[0].notes.length, 2);
   assert.equal(events[0].notes[0].d, 500);
   assert.throws(() => context.parseMidi(data.slice(0, 20)));
+});
+
+test("exercise titles and parser errors follow the selected language", () => {
+  const exercise = context.window.pianoExercises[0];
+  assert.equal(exercise.title, "Ode to Joy");
+  assert.throws(() => context.parseMidi(new Uint8Array()), /Incomplete MIDI file/);
+  try {
+    vm.runInContext("chinese = true", context);
+    assert.equal(exercise.title, "欢乐颂");
+    assert.throws(() => context.parseMidi(new Uint8Array()), /文件不完整/);
+  } finally {
+    vm.runInContext("chinese = false", context);
+  }
 });

@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta charset="utf-8" />
-    <title>轻键 · 练习室</title>
+    <title data-zh="轻键 · 练习室">Key Piano · Practice Room</title>
     <link rel="stylesheet" href="src/styles.css" />
   </head>
   <body>
@@ -16,8 +16,9 @@
           stroke-width="4"
           stroke-linecap="round"
         /></svg
-      ><b>轻键</b><small>／　练习室</small><button class="push" id="free">自由弹</button
-      ><button id="help">按键说明</button><button id="imp">↑　导入曲谱</button>
+      ><b data-zh="轻键">Key Piano</b><small data-zh="／　练习室">/ Practice Room</small><button class="push" id="free" data-zh="自由弹">Free Play</button
+      ><button id="help" data-zh="按键说明">Key Guide</button><button id="imp" data-zh="↑　导入曲谱">↑ Import</button>
+      <button id="language" lang="zh-CN" disabled>中文</button>
     </nav>
     <main>
       <header>
@@ -34,13 +35,13 @@
           <path fill="#302549" d="M0 47Q18 46 31 39T60 35V60H0" />
         </svg>
         <div>
-          <h2 id="song">正在加载曲库</h2>
+          <h2 id="song" data-zh="正在加载曲库">Loading library…</h2>
           <span class="sub" id="desc"></span>
         </div>
-        <button id="catalog">曲库 ▾</button>
+        <button id="catalog" data-zh="曲库 ▾">Library ▾</button>
         <div class="seg push">
-          <button id="learn" class="on">等我弹</button><button id="beat">跟节奏</button
-          ><button id="auto">自动示范</button>
+          <button id="learn" class="on" data-zh="等我弹">Wait for Me</button><button id="beat" data-zh="跟节奏">Play in Time</button
+          ><button id="auto" data-zh="自动示范">Demo</button>
         </div>
       </header>
       <section>
@@ -53,27 +54,28 @@
       </section>
       <div id="board"></div>
       <aside>
-        <button id="fullSheet">看全谱</button>
+        <button id="fullSheet" data-zh="看全谱">Full Score</button>
         <div id="score"></div>
         <small id="count"></small>
       </aside>
       <div id="mixer">
-        <label>我弹　<select id="part"></select></label
+        <label><span data-zh="我弹">Part</span><select id="part"></select></label
         ><label
-          >音量 <input id="leadVol" type="range" value="100" /><output id="leadNum"></output></label
-        ><small>等我弹 · 左右手分别记进度，可同时或先后按</small>
+          ><span data-zh="音量">Volume</span> <input id="leadVol" type="range" value="100" /><output id="leadNum"></output></label
+        ><small data-zh="等我弹 · 左右手分别记进度，可同时或先后按">Wait for Me · Play hands together or separately. Each hand advances independently.</small>
       </div>
       <footer>
-        <button id="reset" title="重新开始">↺　重来</button
-        ><button class="primary" id="play">暂停</button
+        <button id="reset" title="Restart" data-zh="↺　重来">↺ Restart</button
+        ><button class="primary" id="play" data-zh="暂停">Pause</button
         ><input id="bar" type="range" min="0" value="0" /><button id="speed">0.75×</button
-        ><button id="loop">循环　关</button><button id="sound">声音　开</button>
+        ><button id="loop" data-zh="循环　关">Loop off</button><button id="sound" data-zh="声音　开">Sound on</button>
       </footer>
     </main>
     <dialog id="modal">
       <div id="bodyText"></div>
-      <button id="closeBtn">返回练习</button>
+      <button id="closeBtn" data-zh="返回练习">Back to practice</button>
     </dialog>
+    <script src="src/i18n.js"></script>
     <script src="src/score.js"></script>
     <script src="src/exercises.js"></script>
     <script src="src/audio.js"></script>
