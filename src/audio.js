@@ -23,6 +23,7 @@ function init() {
   ctx.resume();
 }
 function stop() {
+  cancelBackground();
   for (let o of voices) o.stop();
   voices = [];
   buttons.forEach((b) => b.classList.remove("active"));
@@ -42,8 +43,10 @@ function ring(n) {
   }
   if (mute) return;
   init();
-  const t = ctx.currentTime,
-    hz = 440 * 2 ** ((n.p - 69) / 12);
+  playTone(n, ctx.currentTime);
+}
+function playTone(n, t) {
+  const hz = 440 * 2 ** ((n.p - 69) / 12);
   const held = Math.max(0.045, Math.min(15, n.d / 1000 / rate));
   const bass = Math.min(1, Math.max(0, (70 - n.p) / 26));
   const high = Math.min(1, Math.max(0, (n.p - 65) / 22));
@@ -64,6 +67,7 @@ function ring(n) {
     g.gain.exponentialRampToValueAtTime(end * 0.12, t + held + tail * 0.38);
     g.gain.exponentialRampToValueAtTime(0.000001, t + held + tail);
     o.connect(g).connect(leadGain);
+    o.startTime = t;
     o.start(t);
     o.stop(t + held + tail + 0.01);
     voices.push(o);

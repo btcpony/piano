@@ -61,10 +61,11 @@ function assignKeys() {
     const notes = [...new Map(selected.map((n) => [n.key ?? n.p, n])).values()].sort(
       (a, b) => a.side - b.side || a.p - b.p,
     );
+    if (!current.literal) fillChordKeys(notes);
     if (notes.length) events.push({ t: group.t, notes, target: notes[0].p });
   }
   map = new Map(fixedKeys);
-  for (let e of events) for (let n of e.notes) map.set(n.p, n.key);
+  for (let e of events) for (let n of e.notes) map.set(n.p, current.literal ? n.key : layouts[n.side].get(n.p) || n.key);
 }
 const label = (e) => e.notes.map((n) => n.key || "♪").join("+");
 const caps = new Map();
@@ -166,16 +167,26 @@ function marks() {
     }
 }
 function description(unsupported) {
-  return unsupported ? localize("Outside the 61-key range · Try one hand or Demo", "音域超出 61 键 · 可选单手练习或自动示范") : current.source;
+  return unsupported ? localize("Too many simultaneous keys · Try one part or Demo", "同时按键过多 · 可选单个声部或自动示范") : current.source;
 }
 function build() {
   assignKeys();
 
   let played = new Set(events.flatMap((e) => e.notes.map((n) => n.p)));
   let unsupported = events.some((e) => e.notes.some((n) => !n.key));
-  const lo = 36,
-    hi = 96,
-    total = white.length;
+  renderKeys(played);
+  song.textContent = current.title;
+  desc.textContent = description(unsupported);
+  if (unsupported) running = false;
+  play.disabled = reset.disabled = learn.disabled = beat.disabled = unsupported;
+  bar.max = events.length;
+}
+function renderKeys(played) {
+  let lo = Math.min(36, ...played), hi = Math.max(96, ...played);
+  if (black(lo)) lo--;
+  if (black(hi)) hi++;
+  let total = 0;
+  for (let p = lo; p <= hi; p++) if (!black(p)) total++;
   positions = new Map();
   buttons.clear();
   keys.innerHTML = "";
@@ -213,11 +224,6 @@ function build() {
     buttons.set(p, b);
     keys.append(b);
   }
-  song.textContent = current.title;
-  desc.textContent = description(unsupported);
-  if (unsupported) running = false;
-  play.disabled = reset.disabled = learn.disabled = beat.disabled = unsupported;
-  bar.max = events.length;
 }
 function draw() {
   let e = events[i];
@@ -295,6 +301,7 @@ function seek(j) {
   clock = (events[j]?.t || 0) - (mode ? 780 : 0);
   last = performance.now();
   draw();
+  syncPlayback();
 }
 function loadSong(s) {
   current = s;
@@ -373,8 +380,48 @@ function press(k) {
   }
   hint.textContent = localize("✓ Correct", "✓ 按对了");
 }
+// Hidden tabs can suspend animation frames and batch timers. Queue sound
+// ahead on the audio clock, without rendering each offscreen key press.
+let backgroundTimer, audioOrigin, queued;
+function cancelBackground() {
+  clearTimeout(backgroundTimer);
+  backgroundTimer = null;
+}
+function updateBackground() {
+  cancelBackground();
+  const now = ctx.currentTime;
+  clock = (now - audioOrigin) * 1000 * rate;
+  while (events[i] && events[i].t <= clock) i++;
+  if (!events[i]) {
+    if (repeat) return seek(0);
+    running = false;
+  }
+  if (!document.hidden || !running) {
+    // The animation loop takes over again. Keep already sounding notes.
+    for (const voice of voices) if (voice.startTime > now) voice.stop();
+    last = performance.now();
+    draw();
+    return;
+  }
+  queued = Math.max(i, queued);
+  while (events[queued] && !mute) {
+    const time = audioOrigin + events[queued].t / (1000 * rate);
+    if (time > now + 2) break;
+    for (const note of events[queued++].notes) playTone(note, time);
+  }
+  backgroundTimer = setTimeout(updateBackground, 250);
+}
+function syncPlayback() {
+  if (backgroundTimer) return updateBackground();
+  if (document.hidden && mode === 2 && running && events[i]) {
+    audioOrigin = ctx.currentTime - clock / (1000 * rate);
+    queued = i;
+    updateBackground();
+  }
+}
+document.addEventListener("visibilitychange", syncPlayback);
 function tick(n) {
-  if (mode && running && !freestyle && events[i]) {
+  if (!backgroundTimer && mode && running && !freestyle && events[i]) {
     clock += Math.min(100, Math.max(0, n - last)) * rate;
     while (running && events[i] && clock >= events[i].t) {
       if (mode === 2) events[i].notes.forEach(ring);
@@ -407,6 +454,7 @@ play.onclick = () => {
   if (!running) stop();
   last = performance.now();
   draw();
+  syncPlayback();
 };
 bar.oninput = () => seek(+bar.value);
 speed.onclick = () => {
@@ -438,7 +486,7 @@ document.onkeydown = (e) => {
   }
 };
 window.onblur = () => {
-  if (running && mode) {
+  if (running && mode === 1) {
     running = false;
     stop();
     draw();
@@ -543,6 +591,7 @@ free.onclick = () => {
   free.textContent = freestyle ? localize("Back to score", "返回曲谱") : localize("Free Play", "自由弹");
   if (freestyle) {
     marks();
+    if (buttons.size !== fixedKeys.size) renderKeys(new Set(fixedKeys.keys()));
     buttons.forEach((b, p) => {
       b.textContent = fixedKeys.get(p);
       b.classList.remove("spare");

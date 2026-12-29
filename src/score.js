@@ -146,7 +146,7 @@ const fixedKeys = new Map(
 const physical = new Map(zones.flatMap((m) => Array.from(m, ([p, k]) => [k, p])));
 function fingering(source, side) {
   const used = [...new Set(source.map((n) => n.p))].sort((a, b) => a - b);
-  if (used.length <= 10 && used.every((p) => p >= 36 && p <= 96)) {
+  if (used.length <= 10) {
     const row = side
       ? [
           "",
@@ -182,10 +182,28 @@ function fingering(source, side) {
     .map((k) => halves[side][halves[0].indexOf(k)])
     .filter((k) => !busy.has(k));
   for (let p of used)
-    if (p >= 36 && p <= 96 && (!out.has(p) || out.get(p).startsWith("⇧")) && spare.length)
+    if ((!out.has(p) || out.get(p).startsWith("⇧")) && spare.length)
       out.set(p, spare.shift());
-  let more = [...halves[side]].map((k) => "⇧" + k).filter((k) => !busy.has(k));
+  const assigned = new Set(used.map((p) => out.get(p)));
+  let more = [...halves[side]].map((k) => "⇧" + k).filter((k) => !assigned.has(k));
   for (let p of used)
-    if (p >= 36 && p <= 96 && !out.has(p) && more.length) out.set(p, more.shift());
+    if (!out.has(p) && more.length) out.set(p, more.shift());
   return new Map(used.map((p) => [p, out.get(p)]));
+}
+
+// A hand can span more pitches than its 20 keys plus Shift. Only reuse
+// shortcuts between groups, never for two simultaneous notes.
+function fillChordKeys(notes) {
+  const occupied = new Set();
+  for (const note of notes) {
+    if (!note.key) continue;
+    const key = note.key.at(-1);
+    if (occupied.has(key)) note.key = undefined;
+    else occupied.add(key);
+  }
+  for (const note of notes) {
+    if (note.key) continue;
+    note.key = [...halves[note.side]].find(k => !occupied.has(k));
+    if (note.key) occupied.add(note.key);
+  }
 }

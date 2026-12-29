@@ -37,3 +37,24 @@ test("exercise titles and parser errors follow the selected language", () => {
     vm.runInContext("chinese = false", context);
   }
 });
+
+test("wide MIDI ranges keep all original pitches playable, including chords", () => {
+  const notes = Array.from({ length: 42 }, (_, j) => ({ p: 26 + j, side: 0 }));
+  const layout = context.fingering(notes, 0);
+  assert.equal([...layout.values()].filter(Boolean).length, 40);
+  assert(context.fingering([{p: 98}], 1).get(98));
+  for (const note of notes) note.key = layout.get(note.p);
+  const chord = [...notes.filter(n => !n.key), ...notes.filter(n => n.key).slice(0, 5)];
+  const pitches = chord.map(n => n.p);
+  context.fillChordKeys(chord);
+  assert(chord.every(n => n.key));
+  assert.equal(new Set(chord.map(n => n.key.at(-1))).size, chord.length);
+  assert.deepEqual(chord.map(n => n.p), pitches);
+});
+
+test("a chord does not require pressing one physical key twice with Shift", () => {
+  const notes = ["F", "⇧F", "1"].map(key => ({key, side: 0}));
+  context.fillChordKeys(notes);
+  assert.equal(new Set(notes.map(n => n.key.at(-1))).size, 3);
+  assert.equal(notes[2].key, "1");
+});
