@@ -59,6 +59,11 @@
         <small id="count"></small>
       </aside>
       <div id="mixer">
+        <label><span data-zh="键位">Keys</span><select id="layoutMode">
+          <option value="degree" data-zh="固定音级">Movable do</option>
+          <option value="pitch" data-zh="固定唱名">Fixed do</option>
+        </select></label>
+        <label id="tonicLabel">1 = <select id="tonicChoice"></select></label>
         <label><span data-zh="我弹">Part</span><select id="part"></select></label
         ><label
           ><span data-zh="音量">Volume</span> <input id="leadVol" type="range" value="100" /><output id="leadNum"></output></label

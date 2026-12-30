@@ -16,6 +16,7 @@ function parseMidi(data, knownBars) {
   let pos = 0,
     limit = data.length,
     notes = [],
+    signature,
     tempo = [[0, 500000]],
     meters = [[0, 4, 4]],
     barTicks = [];
@@ -55,7 +56,12 @@ function parseMidi(data, knownBars) {
         let type = read(),
           len = variable();
         if (type === 81 && len === 3) tempo.push([t, read(3)]);
-        else if (type === 6 && len === 8) {
+        else if (type === 89 && len === 2) {
+          const fifths = (read() << 24) >> 24;
+          read(); // Minor uses la as its tonic in numbered notation.
+          if (Math.abs(fifths) <= 7 && (!signature || t < signature.t))
+            signature = { t, tonic: (84 + fifths * 7) % 12 };
+        } else if (type === 6 && len === 8) {
           if (String.fromCharCode(...data.slice(pos, pos + 8)) === "PianoBar") barTicks.push(t);
           pos += len;
         } else if (type === 88 && len === 4) {
@@ -127,83 +133,73 @@ function parseMidi(data, knownBars) {
     n.d = Math.max(45, time(n.end ?? n.t + div / 2) - t);
     n.t = t;
   }
-  return group(notes);
+  const events = group(notes);
+  events.tonic = signature?.tonic;
+  return events;
 }
 const halves = ["12345QWERTASDFGZXCVB", "67890YUIOPHJKL;NM,./"];
-const preferred = [
-  [60, 62, 66, 78, 81, 69, 48, 55, 57, 63, 41, 43, 50, 58, 74, 46, 53, 54, 67, 70],
-  [60, 62, 64, 65, 68, 70, 74, 75, 77, 76, 72, 79, 81, 82, 71, 67, 69, 84, 86, 87],
-];
-const zones = halves.map((keys, h) => {
-  const m = new Map(preferred[h].map((p, j) => [p, keys[j]]));
-  let j = 0;
-  for (let p = h ? 60 : 36; p <= (h ? 96 : 59); p++) if (!m.has(p)) m.set(p, "⇧" + keys[j++]);
-  return m;
-});
-const fixedKeys = new Map(
-  Array.from({ length: 61 }, (_, j) => [j + 36, zones[+(j >= 24)].get(j + 36)]),
-);
-const physical = new Map(zones.flatMap((m) => Array.from(m, ([p, k]) => [k, p])));
-function fingering(source, side) {
-  const used = [...new Set(source.map((n) => n.p))].sort((a, b) => a - b);
-  if (used.length <= 10) {
-    const row = side
-      ? [
-          "",
-          "J",
-          "JK",
-          "JKL",
-          "JKL;",
-          "HJKL;",
-          "UIOJKL",
-          "UIOPJKL",
-          "UIOPJKL;",
-          "YUIOPJKL;",
-          "YUIOPHJKL;",
-        ]
-      : [
-          "",
-          "F",
-          "DF",
-          "SDF",
-          "ASDF",
-          "ASDFG",
-          "WERSDF",
-          "WERTSDF",
-          "QWERASDF",
-          "QWERTASDF",
-          "QWERTASDFG",
-        ];
-    return new Map(used.map((p, i) => [p, row[used.length][i]]));
-  }
-  const out = new Map(zones[side]),
-    busy = new Set(used.map((p) => out.get(p)));
-  let spare = [..."FDSERWGCXVAQTZB12345"]
-    .map((k) => halves[side][halves[0].indexOf(k)])
-    .filter((k) => !busy.has(k));
-  for (let p of used)
-    if ((!out.has(p) || out.get(p).startsWith("⇧")) && spare.length)
-      out.set(p, spare.shift());
-  const assigned = new Set(used.map((p) => out.get(p)));
-  let more = [...halves[side]].map((k) => "⇧" + k).filter((k) => !assigned.has(k));
-  for (let p of used)
-    if (!out.has(p) && more.length) out.set(p, more.shift());
-  return new Map(used.map((p) => [p, out.get(p)]));
+const scale = [0, 2, 4, 5, 7, 9, 11];
+const pitchNames = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
+const rows = halves.map(keys => keys.slice(15) + keys.slice(10,15) + keys.slice(5,10) + keys.slice(0,5));
+
+function estimateTonic(events) {
+  const counts = Array(12).fill(0);
+  for (const e of events) for (const n of e.notes) counts[n.p % 12]++;
+  const scores = counts.map((_, root) =>
+    scale.reduce((sum, offset) => sum + counts[(root + offset) % 12], 0));
+  return scores.indexOf(Math.max(...scores));
+}
+function layoutRoot(kind, tonic) {
+  return kind === "pitch" ? 0 : tonic;
+}
+function pitchName(p) {
+  return pitchNames[p % 12] + (Math.floor(p / 12) - 1);
+}
+function basePitch(side, root) {
+  return 36 + 24 * side + (root > 6 ? root - 12 : root);
+}
+// Keep each hand's twenty diatonic steps in ascending order. Outliers
+// reuse a fixed octave of the same degree, never a spare key.
+function binding(p, side, root) {
+  const offset = p - basePitch(side, root);
+  const pc = (offset % 12 + 12) % 12;
+  const degree = scale.findLastIndex(x => x <= pc);
+  const sharp = scale[degree] !== pc;
+  const octave = Math.floor(offset / 12);
+  const span = degree === 6 ? 2 : 3;
+  const slot = (octave % span + span) % span;
+  return {
+    key: (sharp ? "⇧" : "") + rows[side][slot * 7 + degree],
+    shift: octave - slot,
+    degree: (sharp ? "♯" : "") + (degree + 1),
+  };
+}
+function keyboard(root) {
+  const keys = new Map();
+  rows.forEach((row, side) => {
+    for (let j = 0; j < row.length; j++) {
+      const p = basePitch(side, root) + Math.floor(j / 7) * 12 + scale[j % 7];
+      keys.set(row[j], p);
+      if (j % 7 !== 2 && j % 7 !== 6) keys.set("⇧" + row[j], p + 1);
+    }
+  });
+  return keys;
+}
+function keyLabel(n) {
+  return (n.shift ? (n.shift > 0 ? "↑" : "↓") : "") + n.key;
 }
 
-// A hand can span more pitches than its 20 keys plus Shift. Only reuse
-// shortcuts between groups, never for two simultaneous notes.
-function fillChordKeys(notes) {
-  const occupied = new Set();
-  for (const note of notes) {
-    if (!note.key) continue;
-    const key = note.key.at(-1);
-    if (occupied.has(key)) note.key = undefined;
-    else occupied.add(key);
-  }
-  for (const note of notes) {
-    if (note.key) continue;
-    note.key = [...halves[note.side]].find(k => !occupied.has(k));
-    if (note.key) occupied.add(note.key);
-  }
+// Decode pasted scores from the previous split keyboard before assigning new keys.
+function oldSplitKeys() {
+  const preferred = [
+    [60, 62, 66, 78, 81, 69, 48, 55, 57, 63, 41, 43, 50, 58, 74, 46, 53, 54, 67, 70],
+    [60, 62, 64, 65, 68, 70, 74, 75, 77, 76, 72, 79, 81, 82, 71, 67, 69, 84, 86, 87],
+  ];
+  const zones = halves.map((keys, h) => {
+    const m = new Map(preferred[h].map((p, j) => [p, keys[j]]));
+    let j = 0;
+    for (let p = h ? 60 : 36; p <= (h ? 96 : 59); p++) if (!m.has(p)) m.set(p, "⇧" + keys[j++]);
+    return m;
+  });
+  return new Map(zones.flatMap((m) => Array.from(m, ([p, k]) => [k, p])));
 }

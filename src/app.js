@@ -24,7 +24,41 @@ let freestyle = false,
   last = 0,
   voices = [],
   buttons = new Map();
-let map;
+let map, physical, root;
+const layoutMode = document.getElementById("layoutMode");
+const tonicChoice = document.getElementById("tonicChoice");
+try {
+  if (localStorage.getItem("piano-layout") === "pitch") layoutMode.value = "pitch";
+} catch {}
+function studyLabel(n) {
+  return layoutMode.value === "pitch" ? pitchName(n.p) : n.degree;
+}
+function setupTonic(s) {
+  tonicChoice.replaceChildren(new Option("", "auto"));
+  pitchNames.forEach((name, j) => tonicChoice.add(new Option(name, String(j))));
+  try {
+    if (s.id) s.override ??= localStorage.getItem("piano-tonic-" + s.id);
+  } catch {}
+  tonicChoice.value = s.override || "auto";
+  if (tonicChoice.selectedIndex < 0) tonicChoice.value = "auto";
+}
+function refreshLayout() {
+  const fixed = layoutMode.value === "pitch";
+  tonicChoice.options[0].textContent = localize("Auto ", "自动 ") + pitchNames[current.tonic ?? 0];
+  document.getElementById("tonicLabel").hidden = fixed;
+  root = layoutRoot(layoutMode.value, tonicChoice.value === "auto" ? current.tonic ?? 0 : +tonicChoice.value);
+  physical = keyboard(root);
+  makeBoard();
+}
+layoutMode.onchange = tonicChoice.onchange = () => {
+  current.override = tonicChoice.value;
+  try {
+    localStorage.setItem("piano-layout", layoutMode.value);
+    if (current.id) localStorage.setItem("piano-tonic-" + current.id, current.override);
+  } catch {}
+  build();
+  seek(i);
+};
 function assignKeys() {
   const notes = current.events.flatMap((e) => e.notes);
   let tracks = new Map();
@@ -37,37 +71,29 @@ function assignKeys() {
     }
   let low = [...tracks].sort((a, b) => a[1][0] / a[1][1] - b[1][0] / b[1][1])[0]?.[0];
   for (let n of notes)
-    n.side = current.literal
-      ? +halves[1].includes(n.key.at(-1))
-      : current.hands
+    n.side = n.inputSide ?? (current.hands
         ? +(n.tr === 1)
         : tracks.size > 1
           ? +(n.tr !== low)
           : n.back
             ? 0
-            : +(n.p >= 60);
-  const layouts = [0, 1].map((h) =>
-    fingering(
-      notes.filter((n) => n.side === h),
-      h,
-    ),
-  );
-  for (let n of notes) if (!current.literal) n.key = layouts[n.side].get(n.p);
+            : +(n.p >= 60));
+  for (const n of notes) Object.assign(n, binding(n.p, n.side, root));
   events = [];
   for (const group of current.events) {
     const selected = group.notes.filter(
       (n) => part.value === "both" || String(n.tr) === part.value,
     );
-    const notes = [...new Map(selected.map((n) => [n.key ?? n.p, n])).values()].sort(
+    const notes = [...new Map(selected.map((n) => [n.side * 128 + n.p, n])).values()].sort(
       (a, b) => a.side - b.side || a.p - b.p,
     );
-    if (!current.literal) fillChordKeys(notes);
+
     if (notes.length) events.push({ t: group.t, notes, target: notes[0].p });
   }
-  map = new Map(fixedKeys);
-  for (let e of events) for (let n of e.notes) map.set(n.p, current.literal ? n.key : layouts[n.side].get(n.p) || n.key);
+  map = new Map();
+  for (const e of events) for (const n of e.notes) map.set(n.p, n.key);
 }
-const label = (e) => e.notes.map((n) => n.key || "♪").join("+");
+const label = (e) => e.notes.map(keyLabel).join("+");
 const caps = new Map();
 function makeBoard() {
   board.innerHTML = "";
@@ -87,11 +113,19 @@ function makeBoard() {
       for (let k of halves[h].slice(r * 5, r * 5 + 5)) {
         let b = document.createElement("button");
         b.textContent = k;
+        const detail = document.createElement("small");
+        const p = physical.get(k);
+        detail.textContent = layoutMode.value === "pitch" ? pitchName(p) : binding(p, h, root).degree;
+        b.title = k + " · " + pitchName(p);
+        b.append(detail);
         b.className = "cap";
         if (k === "F" || k === "J") b.classList.add("anchor");
         b.onpointerdown = (e) => {
           e.preventDefault();
-          press((e.shiftKey ? "⇧" : "") + k);
+          const expected = freestyle ? [] : mode ? events[i]?.notes || [] : handNotes(h);
+          const shifted = expected.some(n => n.key === "⇧" + k && !struck.has(n.key));
+          const plain = expected.some(n => n.key === k && !struck.has(n.key));
+          press((e.shiftKey || (shifted && !plain) ? "⇧" : "") + k);
         };
         caps.set(k, b);
         row.append(b);
@@ -121,7 +155,7 @@ function updateHands() {
       mode || freestyle
         ? ""
         : handNotes(h)
-            .map((n) => n.key)
+            .map(keyLabel)
             .join("+");
   }
 }
@@ -132,12 +166,14 @@ function manualPress(k) {
   if (!finger && k.startsWith("⇧")) finger = options.find((n) => n.key === k.slice(1));
   if (!finger) {
     hint.textContent = options.length
-      ? (side ? localize("Right hand", "右手") : localize("Left hand", "左手")) + localize(" · Next: ", "下一组按 ") + options.map((n) => n.key).join("+")
+      ? (side ? localize("Right hand", "右手") : localize("Left hand", "左手")) + localize(" · Next: ", "下一组按 ") + options.map(keyLabel).join("+")
       : localize("This hand is done", "这只手已完成");
     return;
   }
-  ring(finger);
-  playedNotes.add(finger);
+  for (const n of options.filter(n => n.key === finger.key)) {
+    ring(n);
+    playedNotes.add(n);
+  }
   locate(side);
   let prev = i;
   i = Math.min(...cursor);
@@ -170,6 +206,7 @@ function description(unsupported) {
   return unsupported ? localize("Too many simultaneous keys · Try one part or Demo", "同时按键过多 · 可选单个声部或自动示范") : current.source;
 }
 function build() {
+  refreshLayout();
   assignKeys();
 
   let played = new Set(events.flatMap((e) => e.notes.map((n) => n.p)));
@@ -200,19 +237,17 @@ function renderKeys(played) {
     positions.set(p, x);
     b.className = dark ? "black" : "white";
     b.textContent = map.get(p) || "";
+    b.title = pitchName(p);
     b.classList.toggle("spare", !played.has(p));
     if (dark) {
       b.style.left = x + "%";
       b.style.width = w * 0.73 + "%";
     }
     const playKey = () => {
-      if (freestyle || played.has(p))
-        press(
-          freestyle
-            ? fixedKeys.get(p)
-            : (mode ? events[i]?.notes : [...handNotes(0), ...handNotes(1)])?.find((n) => n.p === p)
-                ?.key || map.get(p),
-        );
+      if (freestyle) return ring({ p, d: 1000, v: 0.86 });
+      const expected = mode ? events[i]?.notes : [...handNotes(0), ...handNotes(1)];
+      const match = expected?.find(n => n.p === p);
+      if (match) press(match.key);
     };
     b.onpointerdown = (ev) => {
       ev.preventDefault();
@@ -236,7 +271,7 @@ function draw() {
       : !mode
         ? localize("Press ", "当前按 ") +
           remaining(i)
-            .map((n) => n.key)
+            .map(keyLabel)
             .join("+")
         : mode === 1
           ? localize("Play at the orange line", "跟着橙线弹")
@@ -260,7 +295,7 @@ function draw() {
     b.textContent =
       !mode && j >= i && remaining(j).length
         ? remaining(j)
-            .map((n) => n.key)
+            .map(keyLabel)
             .join("+")
         : label(events[j]);
     b.className = j < i || (!mode && !remaining(j).length) ? "done" : j === i ? "cur" : "";
@@ -277,7 +312,11 @@ function draw() {
       let b = document.createElement("div");
       b.className = "note " + (i === j ? "now" : "");
       b.classList.add("h" + finger.side);
-      b.textContent = finger.key || "♪";
+      b.textContent = finger.key;
+      b.title = pitchName(finger.p);
+      const detail = document.createElement("small");
+      detail.textContent = (finger.shift ? (finger.shift > 0 ? "↑" : "↓") : "") + studyLabel(finger);
+      b.append(detail);
       b.style.left = x + "%";
       b.style.width = Math.min(6, 95 / [...positions.keys()].filter((p) => !black(p)).length) + "%";
       b.style.bottom = (mode ? (a.t - e.t) * 0.27 : 64 * (j - i)) + "px";
@@ -305,6 +344,7 @@ function seek(j) {
 }
 function loadSong(s) {
   current = s;
+  setupTonic(s);
   mode = 0;
   running = true;
   fillParts(s);
@@ -360,6 +400,7 @@ function press(k) {
   if (!k || !running || mode === 2 || !events[i]) return;
   if (!mode) return manualPress(k);
   let e = events[i];
+  if (k.startsWith("⇧") && !e.notes.some(n => n.key === k)) k = k.slice(1);
   let finger = e.notes.find((n) => n.key === k);
   if (!finger) {
     hint.textContent = localize("Try again · Find ", "再试一次　·　找 ") + label(e);
@@ -371,11 +412,11 @@ function press(k) {
     return;
   }
 
-  ring(finger);
+  e.notes.filter(n => n.key === k).forEach(ring);
   struck.add(k);
   marks();
-  if (struck.size < e.notes.length) {
-    hint.textContent = localize("Also press ", "还需按 ") + e.notes.find((n) => !struck.has(n.key)).key;
+  if (e.notes.some(n => !struck.has(n.key))) {
+    hint.textContent = localize("Also press ", "还需按 ") + keyLabel(e.notes.find((n) => !struck.has(n.key)));
     return;
   }
   hint.textContent = localize("✓ Correct", "✓ 按对了");
@@ -515,8 +556,8 @@ help.onclick = () =>
 <p>Rest your left fingers on A S D F and your right fingers on J K L ;. Feel for the bumps on F and J with your index fingers. Green marks the left hand and purple marks the right. The keyboard below lights up your next keys.</p>
 <p>Play both hands by default, including the intro and chords. Press keys joined by + together. Selecting one hand mutes the other. In Wait for Me, you can play the hands together or one at a time. Correct notes disappear immediately. Your position stays at the first unfinished group.</p>
 <p>Press Space to pause or resume. Click a key label in the score to jump there. ⇧ means Shift.</p>
-<p>Practice uses a different layout for each piece and part. For MIDI without hand labels, the track with the lowest average pitch goes to the left hand. Single tracks split at middle C. Free Play uses a fixed 61-key layout. You can import text with the older layout.</p>`,
-      "<h2>手放在打字的位置</h2><p>左手小指到食指放 A S D F，右手食指到小指放 J K L ;。用 F 和 J 的凸点定位。绿色是左手，紫色是右手。下方键盘图会点亮下一键。</p><p>默认双手全弹，前奏和和弦都由你弹。带 + 的键一起按。只练一只手时另一只手静音。「等我弹」分别记录两只手的下一组键，两边可以同时按，也可以先后按。提前弹对的音会消失，进度停在最早还没弹完的那组。空格暂停，点字母跳转。⇧ 表示 Shift。</p><p>练习按声部分区，只显示当前曲目用到的键名。外部多轨 MIDI 按平均音高把最低轨分给左手，其余分给右手，单轨按中央 C 分区。自由弹保留全部 61 音。练习时按曲目和声部分配键位，文字谱可选用原来的输入格式。</p>",
+<p>Rows rise from bottom to top. D and K are degree 1 in Movable do, C3 and C5 in Fixed do. Shift raises a semitone. ↑ and ↓ indicate automatic octave changes. Choose 1 manually if the detected key is incorrect. For MIDI without hand labels, the track with the lowest average pitch goes to the left hand. Single tracks split at middle C. Free Play uses the same keys. You can import text with the older layout.</p>`,
+      "<h2>手放在打字的位置</h2><p>左手小指到食指放 A S D F，右手食指到小指放 J K L ;。用 F 和 J 的凸点定位。绿色是左手，紫色是右手。下方键盘图会点亮下一键。</p><p>默认双手全弹，前奏和和弦都由你弹。带 + 的键一起按。只练一只手时另一只手静音。「等我弹」分别记录两只手的下一组键，两边可以同时按，也可以先后按。提前弹对的音会消失，进度停在最早还没弹完的那组。空格暂停，点字母跳转。⇧ 表示 Shift。</p><p>练习按声部分区，只显示当前曲目用到的键名。外部多轨 MIDI 按平均音高把最低轨分给左手，其余分给右手，单轨按中央 C 分区。从下排向上排依次升高。固定音级下 D 和 K 都是 1，固定唱名下分别是 C3 和 C5。⇧ 升半音，↑ ↓ 表示系统自动切换八度，无需按方向键。1 的自动判断有误时可手动修改。自由弹沿用练习键位。</p>",
     ),
   );
 imp.onclick = () => {
@@ -525,8 +566,8 @@ imp.onclick = () => {
       `<h2>Import a score</h2>
 <p>Choose a local .mid or .midi file to create a keyboard score. The browser saves it on this device when storage is available.</p><input type=file id=fileInput accept=".mid,.midi">
 <p>For printed music, run <code>python3 scripts/score_import.py --confirm 1.jpeg 2.jpeg</code> from the project folder with your own image paths. Recognized scores appear in the library automatically.</p>
-<p>Or paste one key per beat. Use letters, digits, semicolons, commas, periods and slashes.<br><label><input id="legacy" type="checkbox"> Use the legacy layout</label></p><textarea id=paste rows=2 placeholder="S D F D | J K L ;"></textarea><p id=err></p><button id=convert class=primary>Create keyboard score</button>`,
-      `<h2>导入自己的曲谱</h2><p>在项目目录运行 <code>python3 scripts/score_import.py --confirm 1.jpeg 2.jpeg</code>，将示例文件名替换为你的谱图路径。识别成功后自动加入曲库。<br>选择本机 .mid 或 .midi 文件，自动生成键盘谱。导入的 MIDI 会尝试保存在当前浏览器。识别脚本生成的曲谱会自动加入曲库。</p><input type=file id=fileInput accept=".mid,.midi"><p>也可以粘贴键盘谱，每个音一拍。分区谱支持数字、字母、英文分号、逗号、句号和斜杠。<br><label><input id="legacy" type="checkbox">按旧版键位转入</label></p><textarea id=paste rows=2 placeholder="S D F D | J K L ;"></textarea><p id=err></p><button id=convert class=primary>生成键盘谱</button> `,
+<p>Or paste one key per beat. Use letters, digits, semicolons, commas, periods and slashes.<br><label>Input <select id="textLayout"><option value="current">Current keys</option><option value="split">Previous split keyboard</option><option value="legacy">Legacy 61 keys</option></select></label></p><textarea id=paste rows=2 placeholder="S D F D | J K L ;"></textarea><p id=err></p><button id=convert class=primary>Create keyboard score</button>`,
+      `<h2>导入自己的曲谱</h2><p>在项目目录运行 <code>python3 scripts/score_import.py --confirm 1.jpeg 2.jpeg</code>，将示例文件名替换为你的谱图路径。识别成功后自动加入曲库。<br>选择本机 .mid 或 .midi 文件，自动生成键盘谱。导入的 MIDI 会尝试保存在当前浏览器。识别脚本生成的曲谱会自动加入曲库。</p><input type=file id=fileInput accept=".mid,.midi"><p>也可以粘贴键盘谱，每个音一拍。分区谱支持数字、字母、英文分号、逗号、句号和斜杠。<br><label>输入键位 <select id="textLayout"><option value="current">当前键位</option><option value="split">旧版左右手分区</option><option value="legacy">旧版 61 键</option></select></label></p><textarea id=paste rows=2 placeholder="S D F D | J K L ;"></textarea><p id=err></p><button id=convert class=primary>生成键盘谱</button> `,
     ),
   );
   function add(s) {
@@ -558,7 +599,8 @@ imp.onclick = () => {
   convert.onclick = () => {
     let s = paste.value.toUpperCase().replace(/[\s|]/g, "").replaceAll("SHIFT+", "⇧");
     let tokens = s.match(/⇧?[A-Z0-9;,.\/]/g) || [],
-      lookup = legacy.checked ? byKey : physical;
+      format = document.getElementById("textLayout").value,
+      lookup = format === "legacy" ? byKey : format === "split" ? oldSplitKeys() : physical;
     if (
       !tokens.length ||
       tokens.length > 5000 ||
@@ -570,10 +612,10 @@ imp.onclick = () => {
     }
     add({
       get title() { return localize("My keyboard score", "我的键盘谱"); },
-      literal: !legacy.checked,
+      tonic: format === "current" ? root : 0,
       get source() { return localize("Keyboard score · " + tokens.length + (tokens.length === 1 ? " beat" : " beats"), "键盘谱 · " + tokens.length + " 拍"); },
       events: group(
-        tokens.map((k, j) => ({ p: lookup.get(k), key: k, t: j * 500, d: 430, v: 0.9 })),
+        tokens.map((k, j) => ({ p: lookup.get(k), inputSide: format === "legacy" ? undefined : +halves[1].includes(k.at(-1)), t: j * 500, d: 430, v: 0.9 })),
       ),
     });
   };
@@ -581,7 +623,7 @@ imp.onclick = () => {
 function freeLabels() {
   hint.textContent = localize("Left hand on ASDF · Right hand on JKL; · ⇧ means Shift", "左手放 ASDF，右手放 JKL;　·　⇧ 表示 Shift");
   song.textContent = localize("Free Play", "自由弹奏");
-    desc.textContent = localize("61 keys · Press several keys together to play a chord", "61 键 · 可同时按下多个键弹和弦");
+  desc.textContent = localize("Same keys as practice · ", "沿用练习键位 · ") + "1 = " + pitchNames[root];
 }
 free.onclick = () => {
   stop();
@@ -591,11 +633,12 @@ free.onclick = () => {
   free.textContent = freestyle ? localize("Back to score", "返回曲谱") : localize("Free Play", "自由弹");
   if (freestyle) {
     marks();
-    if (buttons.size !== fixedKeys.size) renderKeys(new Set(fixedKeys.keys()));
-    buttons.forEach((b, p) => {
-      b.textContent = fixedKeys.get(p);
-      b.classList.remove("spare");
-    });
+    map = new Map();
+    for (const [k, p] of physical) {
+      if (!map.has(p) || p >= basePitch(1, root)) map.set(p, k);
+    }
+    renderKeys(new Set(map.keys()));
+    buttons.forEach(b => b.classList.remove("spare"));
     running = false;
     notes.innerHTML = "";
     freeLabels();
@@ -621,7 +664,7 @@ function switchLanguage() {
     desc.textContent = localize("Import a MIDI file", "请导入 MIDI");
     return;
   }
-  makeBoard();
+  refreshLayout();
   fillParts(current, part.value);
   if (freestyle) {
     free.textContent = localize("Back to score", "返回曲谱");
@@ -642,7 +685,6 @@ async function startPiano() {
     // A standalone copy can run with just the bundled exercises.
   }
   window.pianoIndex ??= { version: "", songs: [] };
-  makeBoard();
   mix();
   syncLibrary();
   if (library.length)

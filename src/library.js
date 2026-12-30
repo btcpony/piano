@@ -11,6 +11,7 @@ function fromMidi(title, bytes, id, bars) {
     title,
     events,
     hands,
+    tonic: events.tonic ?? estimateTonic(events),
     get source() {
       const kind = hands ? localize("Separate hands", "左右手分轨") : "MIDI";
       const bars = localize(barCount === 1 ? "bar" : "bars", "小节");
@@ -154,11 +155,16 @@ function sheetView() {
     if (j === i) b.className = "focusBeat";
     for (let side of [1, 0]) {
       let cell = document.createElement("span");
+      const hand = e.notes.filter(n => n.side === side);
       cell.textContent =
-        e.notes
-          .filter((n) => n.side === side)
-          .map((n) => n.key || "?")
+        hand.map(keyLabel)
           .join("+") || "·";
+      if (hand.length) {
+        const detail = document.createElement("small");
+        detail.textContent = hand.map(studyLabel).join(" + ");
+        cell.append(detail);
+        cell.title = hand.map(n => pitchName(n.p)).join(" + ");
+      }
       b.append(cell);
     }
     b.onclick = () => {

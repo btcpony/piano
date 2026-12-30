@@ -336,12 +336,6 @@ input[type="file"] {
 .note {
   border: 1px solid #ffffff35;
 }
-.black:empty {
-  pointer-events: none;
-}
-#keys .white:empty {
-  pointer-events: none;
-}
 #keys button {
   outline-offset: -3px;
 }
@@ -562,4 +556,38 @@ dialog.sheet {
 }
 dialog {
   max-height: 88vh;
+}
+#mixer {
+  flex-wrap: wrap;
+  gap: 8px 22px;
+}
+#mixer [hidden] {
+  display: none;
+}
+#mixer small {
+  flex: 1 1 220px;
+}
+.cap small {
+  margin-left: 4px;
+  font: 500 10px system-ui;
+  color: var(--hand);
+}
+.cap.lit small, .cap.upcoming small {
+  color: inherit;
+}
+.measure small, .note small {
+  display: block;
+  font: 500 11px system-ui;
+}
+.note {
+  font-size: clamp(12px, 1.3vw, 17px);
+}
+.measure small, .note small {
+  color: inherit;
+}
+.note small {
+  font-size: clamp(9px, 0.85vw, 12px);
+}
+#textLayout {
+  font: inherit;
 }

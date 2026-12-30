@@ -14,7 +14,7 @@ Open **index.html** in a desktop browser. Keep the `src/` directory next to it. 
 2. Rest your index fingers on **F** and **J**. Press the highlighted keys. A plus sign means a chord.
 3. Choose **Wait for Me** to practice at your own pace. Each hand advances independently. **Play in Time** keeps time and skips missed notes. Only **Demo** plays the notes for you.
 
-Press Space to pause. Choose **Free Play** to play freely. Practice mappings vary by piece. Notes outside C2–C7 can limit interactive practice.
+Press Space to pause. Choose **Free Play** to play freely. Choose **Movable do** (default) or **Fixed do**. Both keep the same hand layout across pieces and parts.
 
 ## Add music
 

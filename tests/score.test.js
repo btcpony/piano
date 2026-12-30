@@ -7,9 +7,7 @@ const context = vm.createContext({ window: {} });
 for (const name of ["i18n", "score", "exercises"]) {
   vm.runInContext(fs.readFileSync(__dirname + "/../src/" + name + ".js", "utf8"), context);
 }
-test("61 piano keys and separate hand zones", () => {
-  assert.equal(vm.runInContext("fixedKeys.size", context), 61);
-  assert.equal(vm.runInContext("new Set(fixedKeys.values()).size", context), 61);
+test("separate hand zones", () => {
   assert.equal(vm.runInContext("[...halves[0]].some(k=>halves[1].includes(k))", context), false);
   assert.equal(context.window.pianoExercises.length, 3);
 });
@@ -38,23 +36,52 @@ test("exercise titles and parser errors follow the selected language", () => {
   }
 });
 
-test("wide MIDI ranges keep all original pitches playable, including chords", () => {
-  const notes = Array.from({ length: 42 }, (_, j) => ({ p: 26 + j, side: 0 }));
-  const layout = context.fingering(notes, 0);
-  assert.equal([...layout.values()].filter(Boolean).length, 40);
-  assert(context.fingering([{p: 98}], 1).get(98));
-  for (const note of notes) note.key = layout.get(note.p);
-  const chord = [...notes.filter(n => !n.key), ...notes.filter(n => n.key).slice(0, 5)];
-  const pitches = chord.map(n => n.p);
-  context.fillChordKeys(chord);
-  assert(chord.every(n => n.key));
-  assert.equal(new Set(chord.map(n => n.key.at(-1))).size, chord.length);
-  assert.deepEqual(chord.map(n => n.p), pitches);
+test("movable degrees transpose both hands without rebinding keys", () => {
+  for (let side of [0, 1]) {
+    const base = 36 + side * 24;
+    for (let p = base - 10; p <= base + 38; p++) {
+      const a = context.binding(p, side, 0);
+      const b = context.binding(p + 2, side, 2);
+      assert.equal(a.key, b.key);
+      assert.equal(a.degree, b.degree);
+    }
+    assert.equal(context.binding(base + 12, side, 0).key, side ? "K" : "D");
+    assert.equal(context.binding(base + 13, side, 0).key, side ? "⇧K" : "⇧D");
+  }
 });
 
-test("a chord does not require pressing one physical key twice with Shift", () => {
-  const notes = ["F", "⇧F", "1"].map(key => ({key, side: 0}));
-  context.fillChordKeys(notes);
-  assert.equal(new Set(notes.map(n => n.key.at(-1))).size, 3);
-  assert.equal(notes[2].key, "1");
+test("fixed mode ignores song key and keeps wide notes playable", () => {
+  assert.equal(context.layoutRoot("pitch", 7), 0);
+  assert.equal(context.layoutRoot("degree", 7), 7);
+  for (let p = 0; p < 128; p++)
+    for (let side of [0, 1]) assert(context.binding(p, side, 0).key);
+  assert.equal(context.binding(98, 1, 0).shift, 3);
+});
+
+test("use initial key signature or estimate the diatonic scale", () => {
+  const data = Uint8Array.from([77,84,104,100,0,0,0,6,0,0,0,1,0,96,77,84,114,107,0,0,0,24,
+    0,255,89,2,254,1,0,144,60,100,0,64,90,96,128,60,0,0,64,0,0,255,47,0]);
+  assert.equal(context.parseMidi(data).tonic, 10);
+  assert.equal(context.estimateTonic([{notes:[62,64,66,67,69,71,73].map(p=>({p}))}]), 2);
+});
+
+test("all keyboard shortcuts round-trip for every tonic and hand", () => {
+  const left = "12345QWERTASDFGZXCVB";
+  for (let root = 0; root < 12; root++) {
+    const keys = context.keyboard(root);
+    assert.equal([...keys.keys()].filter(k => k.length === 1).length, 40);
+    for (const [key, p] of keys) {
+      const note = context.binding(p, +!left.includes(key.at(-1)), root);
+      assert.equal(note.key, key);
+      assert.equal(note.shift, 0);
+    }
+  }
+  assert.equal(context.oldSplitKeys().get("F"), 58);
+  assert.equal(context.oldSplitKeys().get("J"), 79);
+});
+
+test("octave dyads retain distinct physical keys across the keyboard", () => {
+  for (let p = 0; p <= 115; p++)
+    for (const h of [0, 1])
+      assert.notEqual(context.binding(p,h,0).key, context.binding(p+12,h,0).key);
 });
