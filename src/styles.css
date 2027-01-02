@@ -648,3 +648,15 @@ bdi.below::after { top: 88%; }
 #score button:nth-child(4n + 1):not(:first-child) { margin-left: 0; }
 #score small { display: block; color: inherit; padding: 5px 0 3px; }
 #barInfo { font-size: 12px; }
+
+/* Use a marked zero only for key labels. Keep the underlying text copyable. */
+@font-face {
+  font-family: KeyZero;
+  src: local("Monaco"), local("Consolas"), local("Menlo"), local("DejaVu Sans Mono");
+  unicode-range: U+0030;
+}
+
+.cap, #next0, #next1, #hint, #keys button, .note, #score button, .measure span {
+  font-family: KeyZero, system-ui;
+  font-variant-numeric: slashed-zero;
+}

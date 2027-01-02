@@ -25,6 +25,12 @@ const { pathToFileURL } = require("node:url");
     await page.selectOption("#layoutMode", "degree");
     await page.selectOption("#tonicChoice", "auto");
     await page.click("#free");
+    for (const key of ["0", "O"]) {
+      await page.keyboard.press(key.toLowerCase());
+      assert((await page.innerText("#hint")).endsWith(key));
+      const cap = page.locator(".cap.lit").filter({ hasText: new RegExp("^" + key) });
+      assert.match(await cap.evaluate(el => getComputedStyle(el).fontFamily), /KeyZero/);
+    }
     await page.keyboard.press("d");
     assert.match(await page.innerText("#hint"), /D/);
     await page.click("#free");
