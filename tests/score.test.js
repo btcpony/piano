@@ -85,3 +85,19 @@ test("octave dyads retain distinct physical keys across the keyboard", () => {
     for (const h of [0, 1])
       assert.notEqual(context.binding(p,h,0).key, context.binding(p+12,h,0).key);
 });
+test("nearby attacks on opposite sides of a bar line stay separate", () => {
+  assert.equal(context.group([{ t: 999, bar: 1 }, { t: 1001, bar: 2 }]).length, 2);
+});
+
+test("numbered notation shares one octave reference across hands and keys", () => {
+  for (let root = 0; root < 12; root++) {
+    const middle = context.basePitch(1, root);
+    for (const side of [0, 1]) {
+      for (let octave = -2; octave <= 2; octave++) {
+        const n = context.binding(middle + 12 * octave, side, root);
+        assert.equal(n.octave, octave);
+        assert.equal(n.degree, "1");
+      }
+    }
+  }
+});

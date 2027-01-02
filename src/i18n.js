@@ -15,7 +15,7 @@ function translatePage() {
     el.dataset.en ??= el.textContent;
     el.textContent = localize(el.dataset.en, el.dataset.zh);
   }
-  reset.title = localize("Restart", "重新开始");
+  reset.title = localize("Restart (Backspace)", "重新开始（Backspace / ⌫）");
   const toggle = document.getElementById("language");
   toggle.lang = localize("zh-CN", "en");
   toggle.textContent = localize("中文", "English");

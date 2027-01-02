@@ -412,7 +412,7 @@ aside {
 .cap {
   font: 600 14px system-ui;
   width: 40px;
-  height: 24px;
+  height: 28px;
   padding: 0;
   margin: 2px;
   border-radius: 5px;
@@ -486,11 +486,11 @@ footer {
     height: 50px;
   }
   .cap {
-    height: 20px;
+    height: 27px;
     margin: 1px;
   }
   .track {
-    height: clamp(140px, calc(100vh - 555px), 260px);
+    height: clamp(110px, calc(100vh - 605px), 260px);
   }
 }
 #board strong {
@@ -591,3 +591,60 @@ dialog {
 #textLayout {
   font: inherit;
 }
+#practice:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 14px;
+}
+#where {
+  color: var(--a);
+  min-width: 6em;
+}
+#practice button, .practiceBar, #practice select {
+  padding: 5px 10px;
+  border-radius: 7px;
+}
+#practice select {
+  background: #23212f;
+  color: inherit;
+  border: 1px solid #ffffff24;
+}
+#practice button:disabled {
+  opacity: .45;
+  cursor: default;
+}
+#practice .on, #loop.on, .practiceBar {
+  background: #c3aeff20;
+  color: var(--l);
+}
+.practiceBar {
+  margin-left: 12px;
+  font-size: 13px;
+}
+bdi[data-dots] {
+  display: inline-block;
+  position: relative;
+}
+bdi[data-dots]::after {
+  content: attr(data-dots);
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font: bold 10px/5px system-ui;
+  letter-spacing: -0.4px;
+}
+bdi.above::after { bottom: 88%; }
+bdi.below::after { top: 88%; }
+.cap small, .note small, .measure small, #score small {
+  font: 650 13px/15px system-ui;
+}
+.cap small { display: inline-block; vertical-align: middle; margin-top: -3px; }
+.note small { align-self: start; margin-top: 2px; }
+.measure small { padding: 5px 0 2px; }
+#score { overflow-x: auto; position: relative; }
+#score button { min-width: 38px; width: max-content; max-width: 110px; flex: 1 0 auto; padding: 4px; }
+#score button:nth-child(4n + 1):not(:first-child) { margin-left: 0; }
+#score small { display: block; color: inherit; padding: 5px 0 3px; }
+#barInfo { font-size: 12px; }

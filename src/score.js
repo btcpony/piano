@@ -6,7 +6,7 @@ function group(notes) {
   let events = [];
   for (let n of notes.sort((a, b) => a.t - b.t || b.p - a.p)) {
     let e = events.at(-1);
-    if (!e || n.t - e.t > 12) events.push((e = { t: n.t, notes: [] }));
+    if (!e || n.t - e.t > 12 || n.bar !== e.notes[0].bar) events.push((e = { t: n.t, notes: [] }));
     e.notes.push(n);
   }
   if (!events.length) throw Error(localize("No playable notes found", "没有可播放的音符"));
@@ -129,6 +129,11 @@ function parseMidi(data, knownBars) {
       while (measure + 1 < barTicks.length && barTicks[measure + 1] <= n.t) measure++;
       n.bar = measure + 1;
     }
+    const width = div * 4 * b / u;
+    const startTick = barTicks[measure] ?? tick + (n.bar - barNo) * width;
+    n.barStart = time(startTick);
+    n.barEnd = time(barTicks[measure + 1] ?? Math.min(startTick + width, meters[m + 1]?.[0] ?? Infinity));
+    n.meter = b + "/" + u;
     let t = time(n.t);
     n.d = Math.max(45, time(n.end ?? n.t + div / 2) - t);
     n.t = t;
@@ -171,6 +176,7 @@ function binding(p, side, root) {
   return {
     key: (sharp ? "⇧" : "") + rows[side][slot * 7 + degree],
     shift: octave - slot,
+    octave: Math.floor((p - basePitch(1, root)) / 12),
     degree: (sharp ? "♯" : "") + (degree + 1),
   };
 }

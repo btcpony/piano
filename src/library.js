@@ -141,18 +141,32 @@ function sheetView() {
   bodyText.querySelector("h2").textContent = current.title;
   const root = document.getElementById("bars");
   let last, box;
-  events.forEach((e, j) => {
-    let num = e.notes[0].bar || 1 + Math.floor(j / 16);
+  fullEvents.forEach((e, j) => {
+    let num = e.measure;
     if (num !== last) {
       let h = document.createElement("h3");
       h.textContent = localize((e.notes[0].bar ? "Bar " : "Group ") + num, "第 " + num + (e.notes[0].bar ? " 小节" : " 组"));
+      const button = document.createElement("button");
+      button.className = "practiceBar";
+      button.textContent = e.notes[0].bar ? localize("Practice bar", "练这一节") : localize("Practice group", "练这一组");
+      button.onclick = () => {
+        modal.close();
+        mode = 0;
+        practiceRange(num);
+      };
+      h.append(button);
+      if (e.notes[0].meter) {
+        const summary = document.createElement("small");
+        summary.textContent = "  " + barSummary(e);
+        h.append(summary);
+      }
       box = document.createElement("div");
       box.className = "measure";
       root.append(h, box);
       last = num;
     }
     let b = document.createElement("button");
-    if (j === i) b.className = "focusBeat";
+    if (e === events[i]) b.className = "focusBeat";
     for (let side of [1, 0]) {
       let cell = document.createElement("span");
       const hand = e.notes.filter(n => n.side === side);
@@ -161,7 +175,7 @@ function sheetView() {
           .join("+") || "·";
       if (hand.length) {
         const detail = document.createElement("small");
-        detail.textContent = hand.map(studyLabel).join(" + ");
+        addStudyLabels(detail, hand);
         cell.append(detail);
         cell.title = hand.map(n => pitchName(n.p)).join(" + ");
       }
@@ -169,9 +183,10 @@ function sheetView() {
     }
     b.onclick = () => {
       modal.close();
+      if (selection && !inRange(e)) practiceRange(null);
       mode = learn.disabled ? 2 : 0;
       running = !learn.disabled;
-      seek(j);
+      seek(j - fullEvents.indexOf(events[0]));
     };
     box.append(b);
   });

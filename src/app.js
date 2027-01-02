@@ -30,8 +30,27 @@ const tonicChoice = document.getElementById("tonicChoice");
 try {
   if (localStorage.getItem("piano-layout") === "pitch") layoutMode.value = "pitch";
 } catch {}
-function studyLabel(n) {
-  return layoutMode.value === "pitch" ? pitchName(n.p) : n.degree;
+function addStudyLabels(detail, list) {
+  list.forEach((n, j) => {
+    if (j) detail.append(" + ");
+    if (layoutMode.value === "pitch") return detail.append(pitchName(n.p));
+    const numeral = document.createElement("bdi");
+    numeral.textContent = n.degree;
+    if (n.octave) {
+      numeral.dataset.dots = "•".repeat(Math.abs(n.octave));
+      numeral.className = n.octave > 0 ? "above" : "below";
+    }
+    numeral.title = pitchName(n.p) + " · " + keyLabel(n);
+    detail.append(numeral);
+  });
+}
+function barSummary(group) {
+  const n = group.notes[0];
+  if (!n.meter) return "";
+  const left = group.counts[0], right = group.counts[1];
+  const rest = group.t - n.barStart;
+  const lead = rest > 12 ? localize(" · first entry at ", " · 首音在小节开始后 ") + (rest / 1000 / rate).toFixed(2) + " s" : "";
+  return n.meter + localize(" · L " + left + " / R " + right, " · 左手 " + left + " 音 / 右手 " + right + " 音") + lead;
 }
 function setupTonic(s) {
   tonicChoice.replaceChildren(new Option("", "auto"));
@@ -59,6 +78,56 @@ layoutMode.onchange = tonicChoice.onchange = () => {
   build();
   seek(i);
 };
+let fullEvents, measures, selection = null;
+const practice = document.getElementById("practice");
+const [rangeA, rangeB] = practice.querySelectorAll("select");
+function inRange(e) {
+  return e.measure >= selection.start && e.measure <= selection.end;
+}
+function updatePractice() {
+  const number = (events[i] || events.at(-1))?.measure;
+  practice.hidden = freestyle || !number;
+  if (practice.hidden) return;
+  const measured = !!fullEvents[0].notes[0].bar;
+  document.getElementById("where").textContent = measured
+    ? localize("Bar " + number, "第 " + number + " 小节")
+    : localize("Group " + number, "第 " + number + " 组");
+  singleBar.textContent = measured ? localize("Practice this bar", "练这一节") : localize("Practice group", "练这一组");
+  prevBar.textContent = localize("[ Previous", measured ? "[ 上一节" : "[ 上一组");
+  nextBar.textContent = localize("Next ]", measured ? "下一节 ]" : "下一组 ]");
+  prevBar.disabled = number === measures[0];
+  nextBar.disabled = number === measures.at(-1);
+  wholeSong.disabled = !selection;
+  const first = events[(events[i] || events.at(-1)).first];
+  barInfo.textContent = barSummary(first);
+  joinNext.hidden = !measured || nextBar.disabled || (selection && selection.start !== selection.end);
+  rangeA.value = events[0].measure;
+  rangeB.value = events.at(-1).measure;
+  singleBar.classList.toggle("on", !!selection && rangeA.value === rangeB.value);
+}
+function practiceRange(start, end = start) {
+  selection = start == null ? null : { start, end };
+  setLoop(!!selection);
+  running = true;
+  build();
+  seek(0);
+}
+function stepMeasure(delta) {
+  const number = (events[i] || events.at(-1)).measure;
+  const target = measures[measures.indexOf(number) + delta];
+  if (target != null) practiceRange(target);
+}
+prevBar.onclick = () => stepMeasure(-1);
+nextBar.onclick = () => stepMeasure(1);
+singleBar.onclick = () => stepMeasure(0);
+joinNext.onclick = () => {
+  const number = (events[i] || events.at(-1)).measure;
+  practiceRange(number, measures[measures.indexOf(number) + 1]);
+};
+wholeSong.onclick = () => practiceRange(null);
+rangeA.onchange = () => practiceRange(+rangeA.value, Math.max(+rangeA.value, +rangeB.value));
+rangeB.onchange = () => practiceRange(Math.min(+rangeA.value, +rangeB.value), +rangeB.value);
+
 function assignKeys() {
   const notes = current.events.flatMap((e) => e.notes);
   let tracks = new Map();
@@ -79,7 +148,12 @@ function assignKeys() {
             ? 0
             : +(n.p >= 60));
   for (const n of notes) Object.assign(n, binding(n.p, n.side, root));
-  events = [];
+  const counts = new Map();
+  for (const n of notes) {
+    if (!counts.has(n.bar)) counts.set(n.bar, [0, 0]);
+    counts.get(n.bar)[n.side]++;
+  }
+  fullEvents = [];
   for (const group of current.events) {
     const selected = group.notes.filter(
       (n) => part.value === "both" || String(n.tr) === part.value,
@@ -88,8 +162,28 @@ function assignKeys() {
       (a, b) => a.side - b.side || a.p - b.p,
     );
 
-    if (notes.length) events.push({ t: group.t, notes, target: notes[0].p });
+    if (notes.length) fullEvents.push({
+      t: group.t, notes, target: notes[0].p, counts: counts.get(notes[0].bar),
+      measure: notes[0].bar || 1 + Math.floor(fullEvents.length / 16),
+    });
   }
+  measures = [...new Set(fullEvents.map(e => e.measure))];
+  if (selection && !fullEvents.some(inRange)) {
+    selection = null;
+    setLoop(false);
+  }
+  events = selection ? fullEvents.filter(inRange) : fullEvents;
+  // The strip follows bar lines even when a hand has fewer attacks.
+  for (let j = 0; j < events.length;) {
+    const first = j;
+    while (events[j]?.measure === events[first].measure) j++;
+    for (let k = first; k < j; k++) {
+      events[k].first = first;
+      events[k].end = j;
+    }
+  }
+  for (const select of [rangeA, rangeB])
+    select.replaceChildren(...measures.map(n => new Option(n, n)));
   map = new Map();
   for (const e of events) for (const n of e.notes) map.set(n.p, n.key);
 }
@@ -115,7 +209,7 @@ function makeBoard() {
         b.textContent = k;
         const detail = document.createElement("small");
         const p = physical.get(k);
-        detail.textContent = layoutMode.value === "pitch" ? pitchName(p) : binding(p, h, root).degree;
+        addStudyLabels(detail, [{ p, ...binding(p, h, root) }]);
         b.title = k + " · " + pitchName(p);
         b.append(detail);
         b.className = "cap";
@@ -179,7 +273,7 @@ function manualPress(k) {
   i = Math.min(...cursor);
   if (i === events.length) {
     if (repeat) {
-      seek(0);
+      seek(0, true);
       return;
     }
     running = false;
@@ -261,6 +355,7 @@ function renderKeys(played) {
   }
 }
 function draw() {
+  updatePractice();
   let e = events[i];
   hint.textContent = !e
     ? localize("✓ Practice complete", "✓ 练习结束")
@@ -288,9 +383,10 @@ function draw() {
   count.textContent = i + " / " + events.length;
   modes.forEach((b, j) => b.classList.toggle("on", mode === j));
   notes.innerHTML = "";
-  let start = Math.floor(Math.min(i, events.length - 1) / 16) * 16;
+  const active = e || events.at(-1);
+  const start = active?.first ?? 0;
   score.innerHTML = "";
-  for (let j = start; j < Math.min(events.length, start + 16); j++) {
+  for (let j = start; j < active?.end; j++) {
     let b = document.createElement("button");
     b.textContent =
       !mode && j >= i && remaining(j).length
@@ -298,10 +394,16 @@ function draw() {
             .map(keyLabel)
             .join("+")
         : label(events[j]);
+    const detail = document.createElement("small");
+    addStudyLabels(detail, !mode && j >= i && remaining(j).length ? remaining(j) : events[j].notes);
+    b.append(detail);
     b.className = j < i || (!mode && !remaining(j).length) ? "done" : j === i ? "cur" : "";
     b.onclick = () => seek(j);
     score.append(b);
   }
+  const selected = score.querySelector(".cur");
+  if (selected && (selected.offsetLeft < score.scrollLeft || selected.offsetLeft + selected.offsetWidth > score.scrollLeft + score.clientWidth))
+    score.scrollLeft = selected.offsetLeft - score.clientWidth / 3;
   if (!e) return;
   for (let j = i; j < Math.min(events.length, i + 18); j++) {
     let a = events[j];
@@ -312,10 +414,10 @@ function draw() {
       let b = document.createElement("div");
       b.className = "note " + (i === j ? "now" : "");
       b.classList.add("h" + finger.side);
-      b.textContent = finger.key;
+      b.textContent = keyLabel(finger);
       b.title = pitchName(finger.p);
       const detail = document.createElement("small");
-      detail.textContent = (finger.shift ? (finger.shift > 0 ? "↑" : "↓") : "") + studyLabel(finger);
+      addStudyLabels(detail, [finger]);
       b.append(detail);
       b.style.left = x + "%";
       b.style.width = Math.min(6, 95 / [...positions.keys()].filter((p) => !black(p)).length) + "%";
@@ -326,23 +428,35 @@ function draw() {
   move();
 }
 function move() {
+  if (mode && running && i === 0 && events[i] && clock < events[i].t && events[i].t > events[i].notes[0].barStart) {
+    const seconds = ((events[i].t - clock) / rate / 1000).toFixed(1);
+    hint.textContent = localize("First note in " + seconds + " s", "距首音 " + seconds + " 秒");
+  }
   notes.style.transform =
     "translateY(" + (mode && events[i] ? (clock - events[i].t) * 0.27 : 0) + "px)";
 }
-function seek(j) {
-  stop();
+function seek(j, looping = false) {
+  if (!looping) stop();
   struck.clear();
   playedNotes.clear();
   cursor.fill(j);
   locate(0);
   locate(1);
   i = j;
-  clock = (events[j]?.t || 0) - (mode ? 780 : 0);
+  const first = events[j]?.notes[0];
+  const start = j === 0 && mode ? first?.barStart : undefined;
+  clock = (start ?? events[j]?.t ?? 0) - (mode ? 780 : 0);
+  if (looping && mode && start != null) {
+    const tail = events.at(-1);
+    clock = start - Math.max(0, tail.notes[0].barEnd - tail.t);
+  }
   last = performance.now();
   draw();
   syncPlayback();
 }
 function loadSong(s) {
+  if (selection) setLoop(false);
+  selection = null;
   current = s;
   setupTonic(s);
   mode = 0;
@@ -378,7 +492,7 @@ function next() {
   i++;
   if (i === events.length) {
     if (repeat) {
-      seek(0);
+      seek(0, true);
       return;
     } else running = false;
   }
@@ -434,7 +548,7 @@ function updateBackground() {
   clock = (now - audioOrigin) * 1000 * rate;
   while (events[i] && events[i].t <= clock) i++;
   if (!events[i]) {
-    if (repeat) return seek(0);
+    if (repeat) return seek(0, true);
     running = false;
   }
   if (!document.hidden || !running) {
@@ -501,11 +615,14 @@ bar.oninput = () => seek(+bar.value);
 speed.onclick = () => {
   rate = rate === 1 ? 0.5 : rate + 0.25;
   speed.textContent = rate + "×";
+  updatePractice();
 };
-loop.onclick = () => {
-  repeat = !repeat;
+loop.onclick = () => setLoop(!repeat);
+function setLoop(enabled) {
+  repeat = enabled;
+  loop.classList.toggle("on", repeat);
   loop.textContent = localize("Loop ", "循环　") + (repeat ? localize("on", "开") : localize("off", "关"));
-};
+}
 sound.onclick = () => {
   mute = !mute;
   if (mute) stop();
@@ -515,6 +632,12 @@ sound.onclick = () => {
 const punctuation = { Semicolon: ";", Comma: ",", Period: ".", Slash: "/" };
 document.onkeydown = (e) => {
   if (modal.open || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  if (!freestyle && current && ["Backspace", "BracketLeft", "BracketRight"].includes(e.code)) {
+    e.preventDefault();
+    if (e.code === "Backspace") reset.click();
+    else if (!practice.hidden) (e.code === "BracketLeft" ? prevBar : nextBar).click();
+    return;
+  }
   if (e.code === "Space") {
     e.preventDefault();
     if (!freestyle) play.click();
@@ -555,9 +678,9 @@ help.onclick = () =>
       `<h2>Start on the home row</h2>
 <p>Rest your left fingers on A S D F and your right fingers on J K L ;. Feel for the bumps on F and J with your index fingers. Green marks the left hand and purple marks the right. The keyboard below lights up your next keys.</p>
 <p>Play both hands by default, including the intro and chords. Press keys joined by + together. Selecting one hand mutes the other. In Wait for Me, you can play the hands together or one at a time. Correct notes disappear immediately. Your position stays at the first unfinished group.</p>
-<p>Press Space to pause or resume. Click a key label in the score to jump there. ⇧ means Shift.</p>
-<p>Rows rise from bottom to top. D and K are degree 1 in Movable do, C3 and C5 in Fixed do. Shift raises a semitone. ↑ and ↓ indicate automatic octave changes. Choose 1 manually if the detected key is incorrect. For MIDI without hand labels, the track with the lowest average pitch goes to the left hand. Single tracks split at middle C. Free Play uses the same keys. You can import text with the older layout.</p>`,
-      "<h2>手放在打字的位置</h2><p>左手小指到食指放 A S D F，右手食指到小指放 J K L ;。用 F 和 J 的凸点定位。绿色是左手，紫色是右手。下方键盘图会点亮下一键。</p><p>默认双手全弹，前奏和和弦都由你弹。带 + 的键一起按。只练一只手时另一只手静音。「等我弹」分别记录两只手的下一组键，两边可以同时按，也可以先后按。提前弹对的音会消失，进度停在最早还没弹完的那组。空格暂停，点字母跳转。⇧ 表示 Shift。</p><p>练习按声部分区，只显示当前曲目用到的键名。外部多轨 MIDI 按平均音高把最低轨分给左手，其余分给右手，单轨按中央 C 分区。从下排向上排依次升高。固定音级下 D 和 K 都是 1，固定唱名下分别是 C3 和 C5。⇧ 升半音，↑ ↓ 表示系统自动切换八度，无需按方向键。1 的自动判断有误时可手动修改。自由弹沿用练习键位。</p>",
+<p>Press Backspace to restart, [ / ] to change bars. Space to pause or resume. Click a key label in the score to jump there. ⇧ means Shift.</p>
+<p>Rows rise from bottom to top. T and N share the undotted 1. Each dot above raises an octave, each below lowers one, C3 and C5 in Fixed do. Shift raises a semitone. ↑ and ↓ indicate automatic octave changes. Choose 1 manually if the detected key is incorrect. For MIDI without hand labels, the track with the lowest average pitch goes to the left hand. Single tracks split at middle C. Free Play uses the same keys. You can import text with the older layout.</p>`,
+      "<h2>手放在打字的位置</h2><p>左手小指到食指放 A S D F，右手食指到小指放 J K L ;。用 F 和 J 的凸点定位。绿色是左手，紫色是右手。下方键盘图会点亮下一键。</p><p>默认双手全弹，前奏和和弦都由你弹。带 + 的键一起按。只练一只手时另一只手静音。「等我弹」分别记录两只手的下一组键，两边可以同时按，也可以先后按。提前弹对的音会消失，进度停在最早还没弹完的那组。按 ⌫（Backspace）从选区开头重来，按 [ 或 ] 逐节切换。A、B 包含首尾两节，选好后自动循环。空格暂停，点字母跳转。⇧ 表示 Shift。</p><p>练习按声部分区，只显示当前曲目用到的键名。外部多轨 MIDI 按平均音高把最低轨分给左手，其余分给右手，单轨按中央 C 分区。从下排向上排依次升高。固定音级下 D 和 K 都是 1，固定唱名下分别是 C3 和 C5。⇧ 升半音，↑ ↓ 表示系统自动切换八度，无需按方向键。1 的自动判断有误时可手动修改。自由弹沿用练习键位。</p>",
     ),
   );
 imp.onclick = () => {
@@ -628,6 +751,7 @@ function freeLabels() {
 free.onclick = () => {
   stop();
   freestyle = !freestyle;
+  practice.hidden = freestyle;
   for (let el of document.querySelectorAll(".seg,aside,footer,#catalog,#mixer"))
     el.style.display = freestyle ? "none" : "";
   free.textContent = freestyle ? localize("Back to score", "返回曲谱") : localize("Free Play", "自由弹");

@@ -58,6 +58,16 @@
         <div id="score"></div>
         <small id="count"></small>
       </aside>
+      <div id="practice" hidden>
+        <strong id="where"></strong>
+        <button id="prevBar" data-zh="[ 上一节">[ Previous</button>
+        <button id="singleBar" data-zh="练这一节">Practice this bar</button>
+        <button id="nextBar" data-zh="下一节 ]">Next ]</button>
+        <label>A <select id="rangeA"></select></label>–<label>B <select id="rangeB"></select></label>
+        <button id="joinNext" data-zh="连练下一节">Include next bar</button>
+        <button id="wholeSong" data-zh="全曲">Full piece</button>
+        <small id="barInfo"></small>
+      </div>
       <div id="mixer">
         <label><span data-zh="键位">Keys</span><select id="layoutMode">
           <option value="degree" data-zh="固定音级">Movable do</option>
@@ -70,7 +80,7 @@
         ><small data-zh="等我弹 · 左右手分别记进度，可同时或先后按">Wait for Me · Play hands together or separately. Each hand advances independently.</small>
       </div>
       <footer>
-        <button id="reset" title="Restart" data-zh="↺　重来">↺ Restart</button
+        <button id="reset" aria-keyshortcuts="Backspace" title="Restart" data-zh="重来 ⌫">Restart ⌫</button
         ><button class="primary" id="play" data-zh="暂停">Pause</button
         ><input id="bar" type="range" min="0" value="0" /><button id="speed">1×</button
         ><button id="loop" data-zh="循环　关">Loop off</button><button id="sound" data-zh="声音　开">Sound on</button>
